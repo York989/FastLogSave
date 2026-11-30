@@ -1,0 +1,9 @@
+acp/
+**/node_modules/
+**/.vscode-test/
+fastlog/dist/
+fastlog/logs/
+fastlog/*.vsix
+fastlog/test-output.log
+dist/FastLog-*/
+*.tmp

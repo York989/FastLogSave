@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+  <title>保存日志</title>
+  <link rel="stylesheet" href="{{styleUri}}">
+</head>
+<body>
+  <main class="dialog" role="dialog" aria-labelledby="dialogTitle" aria-describedby="dialogDescription">
+    <header class="dialog-header">
+      <h1 id="dialogTitle" class="dialog-title">保存日志</h1>
+      <p id="dialogDescription" class="dialog-description">粘贴日志正文、写一句简介，文件名自动带时间戳，正文原样保存。</p>
+    </header>
+
+    <form id="saveForm" class="dialog-form" novalidate autocomplete="off">
+      <div class="field">
+        <label class="field-label" for="summary">日志简介 <span class="field-optional">（可选）</span></label>
+        <input id="summary" class="text-input" type="text" placeholder="一句话描述，用于文件名，例如：蓝牙重连失败" spellcheck="false" autocomplete="off">
+      </div>
+
+      <div class="field field-grow">
+        <label class="field-label" for="content">日志内容</label>
+        <textarea id="content" class="log-input" rows="10" wrap="off" placeholder="在这里粘贴日志…" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="directoryPath">保存到</label>
+        <div class="directory-row">
+          <input id="directoryPath" class="directory-path" type="text" value="logs" readonly>
+          <button id="chooseDirectory" class="btn btn-secondary" type="button" title="选择其他保存目录">更改…</button>
+        </div>
+      </div>
+
+      <footer class="dialog-footer">
+        <div class="status-area">
+          <p id="status" class="status" role="status" aria-live="polite">正文将原样保存为 .log 文件</p>
+          <p id="error" class="error" role="alert" hidden></p>
+          <p id="shortcutHint" class="shortcut-hint">Ctrl+Enter 保存 · Esc 取消</p>
+        </div>
+        <div class="actions">
+          <button id="cancel" class="btn btn-secondary" type="button">取消</button>
+          <button id="save" class="btn btn-primary" type="button">保存日志</button>
+        </div>
+      </footer>
+    </form>
+  </main>
+
+  <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
+</body>
+</html>

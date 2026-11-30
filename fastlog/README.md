@@ -1,0 +1,149 @@
+# FastLog 快速日志
+
+FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存为 `.log` 文件，并生成 Agent 可以直接使用的日志引用。
+
+## 直接使用
+
+1. 在任意程序里复制完整日志。
+2. 回到已经打开文件夹的 VS Code，按 `Ctrl+Shift+P`。
+3. 输入并选择 `FastLog: 保存日志`。
+4. 输入一句简介（也可留空），按回车。
+
+保存成功后，右下角通知提供“复制日志引用”和“打开日志”。状态栏 `⚡ FastLog`、编辑器标题栏的 `+`、左侧活动栏“快速日志”面板的 `+` 也可启动保存；快捷键为 `Ctrl+Alt+L`（macOS 为 `Cmd+Alt+L`）。
+
+例如输入简介“蓝牙重连失败”，文件会保存为：
+
+```text
+20261129-013025-蓝牙重连失败.log
+```
+
+时间戳采用本地时间，精确到秒。相同秒内再次保存会追加 `-2`、`-3` 等序号，不覆盖已有文件。日志内容按原样写入，不添加标题或元数据。
+
+左侧“快速日志”按时间倒序展示日志。单击打开文件；行内按钮复制 `日志：logs/文件名.log` 或绝对路径；右键可复制纯日志 ID。
+
+## 选择保存目录
+
+默认保存到当前工作区的 `logs/`。修改当前工作区的 `.vscode/settings.json`：
+
+```jsonc
+{
+  "fastlog.logDirectory": "logs"
+}
+```
+
+支持工作区内的相对路径，以及本机绝对路径。目录不存在时会自动创建；日志面板会递归展示其中的 `.log` 文件。设置修改后，面板自动刷新。
+
+## 安装
+
+安装包：`fastlog-workspace-0.1.6.vsix`。
+
+先解压交付压缩包。解压后**不要再次解压 VSIX**，直接在下面的终端执行命令。
+
+### Windows：默认 Profile
+
+在 PowerShell 中进入交付包目录：
+
+```powershell
+cd "D:\FastLog-0.1.6"
+code --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+```
+
+也可以使用界面安装：扩展面板 → 右上角 `...` → `Install from VSIX...` → 选择交付包里的 `.vsix`。
+
+### Windows：指定 Profile
+
+`--profile` 后面填写**在 VS Code 中看到的 Profile 名称**，例如 `new`、`clangd`、`new (clang)`。名称区分大小写。
+
+```powershell
+# 将 new 替换为实际 Profile 名称
+code --profile "new" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+```
+
+Profile 名称含空格或括号时必须加引号：
+
+```powershell
+code --profile "new (clang)" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+```
+
+验证当前 Profile 的安装结果：
+
+```powershell
+code --profile "new" --list-extensions --show-versions
+```
+
+输出中应包含：
+
+```text
+local.fastlog-workspace@0.1.6
+```
+
+### WSL
+
+FastLog 是 UI 扩展，通常应安装在**打开 WSL 工作区的 Windows VS Code 主程序**中，不需要在 Linux 容器里运行插件进程。
+
+在 Windows PowerShell 中进入交付包目录，然后执行：
+
+```powershell
+code --profile "new" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+```
+
+接着在 VS Code 中执行 `WSL: Connect to WSL`，或 `WSL: Reopen Folder in WSL`，打开你的 WSL 项目。
+
+如果确实在 WSL 中使用 VS Code CLI（而不是 Windows 主程序连接 WSL），先在 WSL 终端中进入 VSIX 所在目录，然后执行：
+
+```bash
+# 假设 VSIX 已复制到 WSL 中的 ~/fastlog/ 目录
+cd ~/fastlog
+code --profile "new" --install-extension "./fastlog-workspace-0.1.6.vsix" --force
+```
+
+不需要跨环境复制日志；剪贴板保存的是**当前 VS Code 窗口所打开工作区**中的文件。
+
+### 安装后必须执行
+
+**完全关闭所有 VS Code 窗口并重新打开。** 如果任务栏仍有 VS Code，请逐一退出；也可以先关闭全部窗口，再确认任务管理器中已无 VS Code 进程。
+
+这一步是为了让旧的插件进程彻底退出。然后打开一个文件夹，按 `Ctrl+Shift+P`，确认命令列表中存在 `FastLog: 保存日志`。
+
+## Agent 接口
+
+优先把插件复制出来的引用直接交给 Agent：
+
+```text
+日志：logs/20261129-013025-蓝牙重连失败.log
+```
+
+交付包还提供不依赖 VS Code 的 CLI，位于安装目录或本交付包的 `cli/fastlog.js`。它需要 Node.js 18 或更新版本。
+
+在插件安装目录中执行：
+
+```powershell
+node cli/fastlog.js find 20261129-013025 --workspace "D:\你的项目"
+node cli/fastlog.js recent 20 --workspace "D:\你的项目"
+```
+
+- `find` 唯一匹配时只输出日志绝对路径；无匹配或多个匹配时返回失败并显示原因/候选。
+- `recent` 输出 JSON 数组，包含 `id`、`summary`、`path`、`reference`。
+- 查询会读取该工作区 `.vscode/settings.json` 中的 `fastlog.logDirectory`。
+
+Agent 使用说明见 `skills/fastlog/SKILL.md`；可直接将该目录复制到支持自定义 Skill 的 Agent 中，或把其中的查询步骤加入项目说明。
+
+## 交付包内容
+
+- `fastlog-workspace-0.1.6.vsix`：可直接安装的插件。
+- `README.md`：本说明。
+- `skills/fastlog/SKILL.md`：Agent 查询说明。
+- `source/`：完整 TypeScript 源码、CLI 和测试。
+
+## 开发验证
+
+在 `source/` 目录执行：
+
+```bash
+npm ci
+npm run check
+npm test
+npm run test:integration
+```
+
+集成测试启动真实 VS Code Extension Host，验证扩展注册、剪贴板保存、日志文件内容、日志列表/打开和复制引用。

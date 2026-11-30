@@ -1,0 +1,165 @@
+{
+  "name": "fastlog-workspace",
+  "displayName": "FastLog 快速日志",
+  "description": "快速保存日志、复制日志引用，并让 Agent 按 ID 查找日志。",
+  "version": "0.1.6",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "fastlog.save",
+        "title": "保存日志",
+        "category": "FastLog",
+        "icon": "$(add)"
+      },
+      {
+        "command": "fastlog.refresh",
+        "title": "刷新日志",
+        "category": "FastLog",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "fastlog.copyReference",
+        "title": "复制日志引用",
+        "category": "FastLog",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "fastlog.copyPath",
+        "title": "复制完整路径",
+        "category": "FastLog",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "fastlog.copyId",
+        "title": "复制日志 ID",
+        "category": "FastLog",
+        "icon": "$(symbol-key)"
+      },
+      {
+        "command": "fastlog.help",
+        "title": "使用方法",
+        "category": "FastLog"
+      },
+      {
+        "command": "fastlog.saveDirect",
+        "title": "内部保存日志",
+        "category": "FastLog"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fastlog",
+          "title": "快速日志",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "fastlog": [
+        {
+          "id": "fastlog.logs",
+          "name": "工作区日志",
+          "contextualTitle": "快速日志"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fastlog.logs",
+        "contents": "FastLog 已就绪。\n[保存日志](command:fastlog.save)\n[查看使用方法](command:fastlog.help)\n文件默认保存到当前工作区的 logs 目录；保存后可复制 `日志：...` 给 Agent。"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "fastlog.save",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "workbenchState != empty"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "fastlog.save",
+          "when": "resourceLangId != log",
+          "group": "navigation@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "fastlog.save",
+          "when": "view == fastlog.logs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fastlog.refresh",
+          "when": "view == fastlog.logs",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fastlog.copyReference",
+          "when": "view == fastlog.logs && viewItem == fastlogLog",
+          "group": "inline@1"
+        },
+        {
+          "command": "fastlog.copyPath",
+          "when": "view == fastlog.logs && viewItem == fastlogLog",
+          "group": "inline@2"
+        },
+        {
+          "command": "fastlog.copyId",
+          "when": "view == fastlog.logs && viewItem == fastlogLog",
+          "group": "1_copy"
+        },
+        {
+          "command": "fastlog.copyPath",
+          "when": "view == fastlog.logs && viewItem == fastlogLog",
+          "group": "1_copy"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "FastLog 快速日志",
+      "properties": {
+        "fastlog.logDirectory": {
+          "type": "string",
+          "default": "logs",
+          "markdownDescription": "日志保存目录。相对路径基于当前工作区根目录，也支持绝对路径。默认：`logs`。",
+          "scope": "resource"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run build && node --test test/*.test.js",
+    "check": "npm run build && node --check media/save.js && node --check cli/fastlog.js",
+    "test:integration": "npm run build && node test/integration/index.js",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.96.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.2.1",
+    "typescript": "^5.7.2"
+  }
+}
