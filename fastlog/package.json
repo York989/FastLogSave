@@ -2,7 +2,7 @@
   "name": "fastlog-workspace",
   "displayName": "FastLog 快速日志",
   "description": "快速保存日志、复制日志引用，并让 Agent 按 ID 查找日志。",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "local",
   "private": true,
   "license": "MIT",
@@ -29,6 +29,17 @@
         "title": "刷新日志",
         "category": "FastLog",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "fastlog.chooseDirectory",
+        "title": "选择日志目录",
+        "category": "FastLog",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "fastlog.resetDirectory",
+        "title": "恢复默认日志目录",
+        "category": "FastLog"
       },
       {
         "command": "fastlog.copyReference",
@@ -80,7 +91,7 @@
     "viewsWelcome": [
       {
         "view": "fastlog.logs",
-        "contents": "FastLog 已就绪。\n[保存日志](command:fastlog.save)\n[查看使用方法](command:fastlog.help)\n文件默认保存到当前工作区的 logs 目录；保存后可复制 `日志：...` 给 Agent。"
+        "contents": "FastLog 已就绪。\n[保存日志](command:fastlog.save)\n[选择日志目录](command:fastlog.chooseDirectory)\n[查看使用方法](command:fastlog.help)\n文件默认保存到当前工作区的 logs 目录；保存后可复制 `日志：...` 给 Agent。"
       }
     ],
     "keybindings": [
@@ -109,6 +120,16 @@
           "command": "fastlog.refresh",
           "when": "view == fastlog.logs",
           "group": "navigation@2"
+        },
+        {
+          "command": "fastlog.chooseDirectory",
+          "when": "view == fastlog.logs",
+          "group": "navigation@3"
+        },
+        {
+          "command": "fastlog.resetDirectory",
+          "when": "view == fastlog.logs",
+          "group": "1_directory"
         }
       ],
       "view/item/context": [

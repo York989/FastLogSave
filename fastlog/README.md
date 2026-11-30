@@ -23,7 +23,9 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 
 ## 选择保存目录
 
-默认保存到当前工作区的 `logs/`。修改当前工作区的 `.vscode/settings.json`：
+默认保存到当前工作区的 `logs/`。目录只需要设置一次，之后每次保存都会使用它。
+
+在命令面板执行 `FastLog: 选择日志目录`，也可以点击左侧“快速日志”面板顶部的文件夹图标。选好后会写入当前工作区的 `.vscode/settings.json`：
 
 ```jsonc
 {
@@ -31,11 +33,15 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 }
 ```
 
-支持工作区内的相对路径，以及本机绝对路径。目录不存在时会自动创建；日志面板会递归展示其中的 `.log` 文件。设置修改后，面板自动刷新。
+也可以直接编辑该设置。支持工作区内的相对路径，以及本机绝对路径。目录不存在时会自动创建；日志面板会递归展示其中的 `.log` 文件。设置修改后，面板自动刷新。
+
+要恢复默认的 `logs/`，执行 `FastLog: 恢复默认日志目录`。
+
+多根工作区下，设置会写入当前活动编辑器所属的工作区。
 
 ## 安装
 
-安装包：`fastlog-workspace-0.1.6.vsix`。
+安装包：`fastlog-workspace-0.1.7.vsix`。
 
 先解压交付压缩包。解压后**不要再次解压 VSIX**，直接在下面的终端执行命令。
 
@@ -44,8 +50,8 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 在 PowerShell 中进入交付包目录：
 
 ```powershell
-cd "D:\FastLog-0.1.6"
-code --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+cd "D:\FastLog-0.1.7"
+code --install-extension ".\fastlog-workspace-0.1.7.vsix" --force
 ```
 
 也可以使用界面安装：扩展面板 → 右上角 `...` → `Install from VSIX...` → 选择交付包里的 `.vsix`。
@@ -56,13 +62,13 @@ code --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
 
 ```powershell
 # 将 new 替换为实际 Profile 名称
-code --profile "new" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+code --profile "new" --install-extension ".\fastlog-workspace-0.1.7.vsix" --force
 ```
 
 Profile 名称含空格或括号时必须加引号：
 
 ```powershell
-code --profile "new (clang)" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+code --profile "new (clang)" --install-extension ".\fastlog-workspace-0.1.7.vsix" --force
 ```
 
 验证当前 Profile 的安装结果：
@@ -74,7 +80,7 @@ code --profile "new" --list-extensions --show-versions
 输出中应包含：
 
 ```text
-local.fastlog-workspace@0.1.6
+local.fastlog-workspace@0.1.7
 ```
 
 ### WSL
@@ -84,7 +90,7 @@ FastLog 是 UI 扩展，通常应安装在**打开 WSL 工作区的 Windows VS C
 在 Windows PowerShell 中进入交付包目录，然后执行：
 
 ```powershell
-code --profile "new" --install-extension ".\fastlog-workspace-0.1.6.vsix" --force
+code --profile "new" --install-extension ".\fastlog-workspace-0.1.7.vsix" --force
 ```
 
 接着在 VS Code 中执行 `WSL: Connect to WSL`，或 `WSL: Reopen Folder in WSL`，打开你的 WSL 项目。
@@ -94,7 +100,7 @@ code --profile "new" --install-extension ".\fastlog-workspace-0.1.6.vsix" --forc
 ```bash
 # 假设 VSIX 已复制到 WSL 中的 ~/fastlog/ 目录
 cd ~/fastlog
-code --profile "new" --install-extension "./fastlog-workspace-0.1.6.vsix" --force
+code --profile "new" --install-extension "./fastlog-workspace-0.1.7.vsix" --force
 ```
 
 不需要跨环境复制日志；剪贴板保存的是**当前 VS Code 窗口所打开工作区**中的文件。
@@ -130,7 +136,7 @@ Agent 使用说明见 `skills/fastlog/SKILL.md`；可直接将该目录复制到
 
 ## 交付包内容
 
-- `fastlog-workspace-0.1.6.vsix`：可直接安装的插件。
+- `fastlog-workspace-0.1.7.vsix`：可直接安装的插件。
 - `README.md`：本说明。
 - `skills/fastlog/SKILL.md`：Agent 查询说明。
 - `source/`：完整 TypeScript 源码、CLI 和测试。

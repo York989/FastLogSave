@@ -48,5 +48,25 @@ exports.run = async function run() {
     log.filePath.toLowerCase()
   );
 
+  const customConfig = vscode.workspace.getConfiguration('fastlog', uri);
+  await customConfig.update('logDirectory', 'device-logs/ble', vscode.ConfigurationTarget.Workspace);
+  assert.equal(
+    vscode.workspace.getConfiguration('fastlog', uri).get('logDirectory'),
+    'device-logs/ble'
+  );
+
+  const customContent = 'custom directory line';
+  await vscode.env.clipboard.writeText(customContent);
+  const customLog = await vscode.commands.executeCommand('fastlog._saveClipboard', '自定义目录测试');
+  assert.ok(customLog, 'saving into the configured directory should resolve with a log');
+  assert.equal(
+    path.relative(path.join(workspace, 'device-logs', 'ble'), customLog.filePath),
+    customLog.fileName
+  );
+  assert.equal(await fs.readFile(customLog.filePath, 'utf8'), customContent);
+
+  await customConfig.update('logDirectory', undefined, vscode.ConfigurationTarget.Workspace);
+  assert.equal(vscode.workspace.getConfiguration('fastlog', uri).get('logDirectory'), 'logs');
+
   console.log(`integration passed: ${log.fileName}`);
 };

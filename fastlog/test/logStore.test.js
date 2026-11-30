@@ -129,7 +129,20 @@ test('resolveLogDirectory resolves defaults, relative paths, and absolute paths'
   assert.equal(resolveLogDirectory(workspace), path.resolve(workspace, 'logs'));
   assert.equal(resolveLogDirectory(workspace, 'reports/2026'), path.resolve(workspace, 'reports/2026'));
   assert.equal(resolveLogDirectory(workspace, 'D:\\external\\logs'), path.normalize('D:\\external\\logs'));
+  assert.equal(resolveLogDirectory(workspace, '.'), path.resolve(workspace));
   assert.equal(resolveLogDirectory(undefined), undefined);
+});
+
+test('saveLog writes into a configured nested directory and listLogs finds it', async () => {
+  const workspace = await createTempWorkspace();
+  const logDirectory = resolveLogDirectory(workspace, 'device-logs/ble');
+
+  const saved = await saveLog(logDirectory, '自定义目录', 'nested content', fixedDate());
+  const logs = await listLogs(logDirectory);
+
+  assert.equal(saved.filePath, path.join(workspace, 'device-logs', 'ble', saved.fileName));
+  assert.deepEqual(logs.map(log => log.fileName), [saved.fileName]);
+  assert.equal(await fs.readFile(saved.filePath, 'utf8'), 'nested content');
 });
 
 test('findLog returns an exact unique ID match', async () => {
