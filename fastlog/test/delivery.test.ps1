@@ -10,7 +10,7 @@ if (-not (Test-Path -LiteralPath $vsix -PathType Leaf)) {
   throw "Build the VSIX before running this test: $vsix"
 }
 
-$files = @(git -C $repository ls-files --cached --others --exclude-standard -- fastlog/)
+$files = @(git -C $repository ls-files --cached -- fastlog/)
 if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) {
   throw 'Could not list project files from Git.'
 }

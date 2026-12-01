@@ -38,7 +38,7 @@ jobs:
         run: node test/smoke.js
 
       - name: Package VSIX
-        run: npm run package -- --out fastlog-workspace-0.1.8.vsix
+        run: npm run package
 
       - name: Test delivery
         run: npm run test:delivery

@@ -9,8 +9,6 @@ FastLog 是一个 VS Code 扩展：把剪贴板中的日志保存为本地 `.log
 
 [下载 0.1.8 交付包](dist/FastLog-0.1.8.zip) · [扩展使用说明](fastlog/README.md) · [Agent Skill](fastlog/skills/fastlog/SKILL.md) · [贡献指南](CONTRIBUTING.md)
 
-> 如果下载链接暂不可用，请确认 0.1.8 交付包已提交到当前分支。安装时请以实际交付包中的文件为准。
-
 ## 安装
 
 需要 VS Code 1.96 或更新版本。从上面的链接下载 ZIP 并解压，然后安装其中的 `fastlog-workspace-0.1.8.vsix`。VSIX 是扩展安装文件，不需要再次解压。

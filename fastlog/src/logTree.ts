@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { listLogs, LogEntry, relativeToWorkspace } from './logStore';
+import { formatLogId, listLogs, LogEntry, relativeToWorkspace } from './logStore';
 
 export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
   private _onDidChangeTreeData = new vscode.EventEmitter<LogTreeItem | undefined | void>();
@@ -75,10 +75,8 @@ export class LogTreeItem extends vscode.TreeItem {
   ) {
     super(log.summary || log.fileName, vscode.TreeItemCollapsibleState.None);
 
-    const clock = log.id.slice(0, 4) + '-' + log.id.slice(4, 6) + '-' + log.id.slice(6, 8) + ' '
-      + log.id.slice(9, 11) + ':' + log.id.slice(12, 14) + ':' + log.id.slice(15, 17);
     this.contextValue = 'fastlogLog';
-    this.description = log.id ? clock : '手动放入';
+    this.description = log.id ? formatLogId(log.id) : '手动放入';
     this.tooltip = new vscode.MarkdownString(
       `**${log.summary || log.fileName}**\n\n${log.id ? '日志 ID：`' + log.id + '`' : ''}\n\n\`\`\`\n${relativeToWorkspace(log.filePath, workspaceFolder)}\n\`\`\``
     );

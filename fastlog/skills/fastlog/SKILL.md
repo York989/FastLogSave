@@ -18,16 +18,17 @@ FastLog 是 VS Code 插件，把粘贴的日志保存为 `<时间戳ID>-<简介>
 CLI 位于本 Skill 所在插件的 `cli/fastlog.js`（相对本文件为 `../../cli/fastlog.js`）。已安装的 VSIX 包含构建产物；从源码运行时需先在插件目录执行 `npm ci` 和 `npm run build` 生成 `dist/`。如果单独复制本 Skill，请使用插件安装目录或已构建源码目录中的 CLI。
 
 ```bash
+# 在插件目录执行，替换示例路径为实际工作区
 # 唯一匹配：stdout 只输出绝对路径
-node cli/fastlog.js find 20261129-013025
-node cli/fastlog.js find "20261129-013025-蓝牙连接失败.log"
-node cli/fastlog.js find "日志：logs/20261129-013025-蓝牙连接失败.log"
-node cli/fastlog.js find 20261129-01302
+node cli/fastlog.js find 20261129-013025 --workspace "/path/to/project"
+node cli/fastlog.js find "20261129-013025-蓝牙连接失败.log" --workspace "/path/to/project"
+node cli/fastlog.js find "日志：logs/20261129-013025-蓝牙连接失败.log" --workspace "/path/to/project"
+node cli/fastlog.js find 20261129-01302 --workspace "/path/to/project"
 
 # 最近 10 条，stdout 输出 JSON：id / summary / path / reference
-node cli/fastlog.js recent 10
+node cli/fastlog.js recent 10 --workspace "/path/to/project"
 
-# 指定工作区（默认当前目录）
+# Windows 工作区示例
 node cli/fastlog.js find 20261129 --workspace "D:/proj"
 ```
 

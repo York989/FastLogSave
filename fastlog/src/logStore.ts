@@ -23,6 +23,15 @@ export function createLogId(date = new Date()): string {
   ].join('') + '-' + [pad(date.getHours()), pad(date.getMinutes()), pad(date.getSeconds())].join('');
 }
 
+export function formatLogId(id: string): string {
+  if (!id) {
+    return '';
+  }
+
+  return id.slice(0, 4) + '-' + id.slice(4, 6) + '-' + id.slice(6, 8) + ' '
+    + id.slice(9, 11) + ':' + id.slice(11, 13) + ':' + id.slice(13, 15);
+}
+
 export function sanitizeSummary(rawSummary: string): string {
   const summary = rawSummary
     .normalize('NFKC')

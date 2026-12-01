@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {
   listLogs,
   LogEntry,
+  formatLogId,
   referenceFor,
   relativeToWorkspace,
   resolveLogDirectory,
@@ -134,7 +135,7 @@ function activeWorkspaceFolder(): vscode.Uri | undefined {
 
 function showHelp(): void {
   void vscode.window.showInformationMessage(
-    'FastLog：点击状态栏 FastLog 或按 Ctrl+Alt+L；粘贴日志并保存。左侧活动栏“快速日志”可查看、打开和复制日志引用。',
+    'FastLog：先复制日志，再点击状态栏 FastLog 或按 Ctrl+Alt+L，填写简介并保存。左侧活动栏“快速日志”可查看、打开和复制日志引用。',
     '打开 README'
   ).then(action => {
     if (action === '打开 README') {
@@ -233,21 +234,12 @@ async function pickLog(): Promise<{ label: string; log: LogEntry } | undefined> 
   return vscode.window.showQuickPick(
     logs.map(log => ({
       label: log.summary || log.fileName,
-      description: formatLogTime(log),
+      description: formatLogId(log.id),
       detail: relativeToWorkspace(log.filePath, target?.fsPath),
       log
     })),
     { placeHolder: '选择要复制的日志', matchOnDescription: true, matchOnDetail: true }
   );
-}
-
-function formatLogTime(log: LogEntry): string {
-  if (!log.id) {
-    return '';
-  }
-
-  return log.id.slice(0, 4) + '-' + log.id.slice(4, 6) + '-' + log.id.slice(6, 8) + ' '
-    + log.id.slice(9, 11) + ':' + log.id.slice(12, 14) + ':' + log.id.slice(15, 17);
 }
 
 async function chooseLogDirectory(workspaceFolder?: vscode.Uri): Promise<string | undefined> {

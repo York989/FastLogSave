@@ -6,7 +6,7 @@
 
 - Git、Node.js 22 或更新版本，以及 npm。Node.js 22 满足当前锁定的开发依赖要求。
 - VS Code 1.96 或更新版本；扩展主机集成测试需要可用的图形桌面。
-- 首次安装依赖需要访问 `package-lock.json` 中配置的包仓库；首次运行集成测试可能需要联网下载测试用 VS Code。
+- 首次安装依赖需要访问 npm 配置的包仓库；首次运行集成测试可能需要联网下载测试用 VS Code。
 
 克隆仓库并安装依赖：
 
@@ -35,6 +35,15 @@ npm run test:integration
 集成测试使用临时工作区和独立的 VS Code 用户数据目录，但会写入系统剪贴板。若图形环境或下载条件不可用，请在提交说明中注明未运行的检查及原因。
 
 只需编译时可运行 `npm run build`；开发时可运行 `npm run watch` 持续编译。
+
+检查安装包和交付压缩包需要 PowerShell 7：
+
+```powershell
+npm run package
+npm run test:delivery
+```
+
+`test:delivery` 从 Git 跟踪的源码构建隔离测试目录，验证交付包、校验和以及工作区设置不会被打包。生成正式交付压缩包可在 `fastlog/` 执行 `./build-delivery.ps1`。
 
 ## 调试扩展
 

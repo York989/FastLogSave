@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const {
   createLogId,
+  formatLogId,
   sanitizeSummary,
   saveLog,
   listLogs,
@@ -25,6 +26,11 @@ function fixedDate() {
 
 test('createLogId formats a local date to yyyyMMdd-HHmmss', () => {
   assert.equal(createLogId(fixedDate()), '20261129-230405');
+});
+
+test('formatLogId displays hours, minutes, and seconds in order', () => {
+  assert.equal(formatLogId('20261129-230405'), '2026-11-29 23:04:05');
+  assert.equal(formatLogId(''), '');
 });
 
 test('sanitizeSummary keeps Chinese and makes file-safe summaries', () => {
