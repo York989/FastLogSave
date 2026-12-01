@@ -1,4 +1,5 @@
 .gitignore
+.npmrc
 .vscode/
 docs/
 node_modules/

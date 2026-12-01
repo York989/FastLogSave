@@ -2,10 +2,19 @@
   "name": "fastlog-workspace",
   "displayName": "FastLog 快速日志",
   "description": "快速保存日志、复制日志引用，并让 Agent 按 ID 查找日志。",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "local",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/York989/FastLogSave.git",
+    "directory": "fastlog"
+  },
+  "bugs": {
+    "url": "https://github.com/York989/FastLogSave/issues"
+  },
+  "homepage": "https://github.com/York989/FastLogSave#readme",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -173,6 +182,7 @@
     "test": "npm run build && node --test test/*.test.js",
     "check": "npm run build && node --check media/save.js && node --check cli/fastlog.js",
     "test:integration": "npm run build && node test/integration/index.js",
+    "test:delivery": "pwsh -NoProfile -File test/delivery.test.ps1",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies"
   },

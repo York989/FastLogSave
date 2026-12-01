@@ -1,0 +1,85 @@
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$repository = Split-Path -Parent $project
+$package = Get-Content -Raw -LiteralPath (Join-Path $project 'package.json') | ConvertFrom-Json
+$packageName = 'FastLog-' + $package.version
+$vsixName = 'fastlog-workspace-' + $package.version + '.vsix'
+$vsix = Join-Path $project $vsixName
+
+if (-not (Test-Path -LiteralPath $vsix -PathType Leaf)) {
+  throw "Build the VSIX before running this test: $vsix"
+}
+
+$files = @(git -C $repository ls-files --cached --others --exclude-standard -- fastlog/)
+if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) {
+  throw 'Could not list project files from Git.'
+}
+
+$temporaryBase = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+$temporaryRoot = Join-Path $temporaryBase ('fastlog-test-' + [guid]::NewGuid().ToString('N'))
+$fixture = Join-Path $temporaryRoot 'fastlog'
+$output = Join-Path $temporaryRoot 'output'
+
+try {
+  New-Item -ItemType Directory -Force -Path $fixture, $output | Out-Null
+  foreach ($file in $files) {
+    $relative = $file.Substring('fastlog/'.Length)
+    $destination = Join-Path $fixture $relative
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repository $file) -Destination $destination -Force
+  }
+
+  Copy-Item -LiteralPath $vsix -Destination (Join-Path $fixture $vsixName)
+  Set-Content -LiteralPath (Join-Path $fixture '.vscode/settings.json') -Value '{"secret":"must not be packaged"}'
+  $existingDirectory = Join-Path $output $packageName
+  New-Item -ItemType Directory -Force -Path $existingDirectory | Out-Null
+  Set-Content -LiteralPath (Join-Path $existingDirectory 'keep.txt') -Value 'preserve'
+
+  & (Join-Path $fixture 'build-delivery.ps1') -OutputDirectory $output | Out-Null
+  if (-not (Test-Path -LiteralPath (Join-Path $existingDirectory 'keep.txt'))) {
+    throw 'The build removed an existing output directory.'
+  }
+
+  $archivePath = Join-Path $output ($packageName + '.zip')
+  $manifest = Get-Content -Raw -LiteralPath (Join-Path $output 'SHA256.json') | ConvertFrom-Json
+  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archivePath).Hash -ne $manifest.sha256) {
+    throw 'The delivery archive checksum does not match the manifest.'
+  }
+
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+  try {
+    $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+    $required = @(
+      "$packageName/README.md",
+      "$packageName/LICENSE",
+      "$packageName/$vsixName",
+      "$packageName/source/LICENSE",
+      "$packageName/source/.npmrc",
+      "$packageName/source/.vscode/launch.json",
+      "$packageName/source/.vscode/tasks.json"
+    )
+    foreach ($entry in $required) {
+      if ($entries -cnotcontains $entry) {
+        throw "Missing delivery file: $entry"
+      }
+    }
+    if ($entries -contains "$packageName/source/.vscode/settings.json") {
+      throw 'Workspace settings must not be included in the delivery archive.'
+    }
+  } finally {
+    $archive.Dispose()
+  }
+
+  Write-Output 'Delivery test passed.'
+} finally {
+  if (Test-Path -LiteralPath $temporaryRoot) {
+    $resolvedTemporaryRoot = (Resolve-Path -LiteralPath $temporaryRoot).ProviderPath
+    $resolvedTemporaryBase = (Resolve-Path -LiteralPath $temporaryBase).ProviderPath.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    if ([System.IO.Path]::GetDirectoryName($resolvedTemporaryRoot) -ne $resolvedTemporaryBase -or
+        [System.IO.Path]::GetFileName($resolvedTemporaryRoot) -notmatch '^fastlog-test-[0-9a-f]{32}$') {
+      throw "Unexpected test directory: $resolvedTemporaryRoot"
+    }
+    [System.IO.Directory]::Delete($resolvedTemporaryRoot, $true)
+  }
+}

@@ -124,11 +124,15 @@ test('parseLogReference accepts Chinese and English colons', () => {
 });
 
 test('resolveLogDirectory resolves defaults, relative paths, and absolute paths', () => {
-  const workspace = 'C:\\workspace\\project';
+  const workspace = path.resolve('workspace', 'project');
+  const absoluteDirectory = path.resolve('external', 'logs');
 
   assert.equal(resolveLogDirectory(workspace), path.resolve(workspace, 'logs'));
   assert.equal(resolveLogDirectory(workspace, 'reports/2026'), path.resolve(workspace, 'reports/2026'));
-  assert.equal(resolveLogDirectory(workspace, 'D:\\external\\logs'), path.normalize('D:\\external\\logs'));
+  assert.equal(resolveLogDirectory(workspace, absoluteDirectory), absoluteDirectory);
+  if (process.platform === 'win32') {
+    assert.equal(resolveLogDirectory(workspace, 'D:\\external\\logs'), path.normalize('D:\\external\\logs'));
+  }
   assert.equal(resolveLogDirectory(workspace, '.'), path.resolve(workspace));
   assert.equal(resolveLogDirectory(undefined), undefined);
 });

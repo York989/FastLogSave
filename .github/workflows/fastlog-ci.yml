@@ -1,0 +1,44 @@
+name: FastLog CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: fastlog
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: fastlog/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile and check JavaScript
+        run: npm run check
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run CLI smoke test
+        run: node test/smoke.js
+
+      - name: Package VSIX
+        run: npm run package -- --out fastlog-workspace-0.1.8.vsix
+
+      - name: Test delivery
+        run: npm run test:delivery

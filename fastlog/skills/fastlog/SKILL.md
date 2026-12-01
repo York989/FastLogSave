@@ -15,7 +15,7 @@ FastLog 是 VS Code 插件，把粘贴的日志保存为 `<时间戳ID>-<简介>
 
 ## CLI
 
-CLI 位于本 Skill 所在插件的 `cli/fastlog.js`（相对本文件为 `../../cli/fastlog.js`）。首次使用前需在插件目录运行 `npm run build` 生成 `dist/`。
+CLI 位于本 Skill 所在插件的 `cli/fastlog.js`（相对本文件为 `../../cli/fastlog.js`）。已安装的 VSIX 包含构建产物；从源码运行时需先在插件目录执行 `npm ci` 和 `npm run build` 生成 `dist/`。如果单独复制本 Skill，请使用插件安装目录或已构建源码目录中的 CLI。
 
 ```bash
 # 唯一匹配：stdout 只输出绝对路径

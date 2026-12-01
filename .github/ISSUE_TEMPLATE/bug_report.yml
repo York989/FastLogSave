@@ -1,0 +1,54 @@
+name: Bug 反馈
+description: 报告 FastLog 使用中遇到的问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请遮挡日志、截图和错误信息中的密码、令牌、个人信息等私密内容。
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 请按顺序描述操作，说明预期结果和实际结果。
+      placeholder: |
+        1. ...
+        2. ...
+        预期：
+        实际：
+    validations:
+      required: true
+
+  - type: input
+    id: operating-system
+    attributes:
+      label: 操作系统
+      placeholder: 例如 Windows 11 24H2、Ubuntu 24.04（WSL）
+    validations:
+      required: true
+
+  - type: input
+    id: vscode-profile
+    attributes:
+      label: VS Code 版本和 Profile
+      placeholder: 例如 VS Code 1.96.0，默认 Profile
+    validations:
+      required: true
+
+  - type: input
+    id: fastlog-version
+    attributes:
+      label: FastLog 版本
+      placeholder: 例如 0.1.8
+    validations:
+      required: true
+
+  - type: textarea
+    id: errors
+    attributes:
+      label: 错误信息或相关日志
+      description: 请先遮挡私密信息；没有错误信息时填写“无”。
+      render: text
+    validations:
+      required: true
