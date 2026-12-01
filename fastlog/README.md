@@ -137,6 +137,39 @@ Agent 使用说明见插件安装目录的 `skills/fastlog/SKILL.md`，或交付
 - `LICENSE`：MIT 许可。
 - `source/`：完整 TypeScript 源码、CLI、Agent Skill 和测试。
 
+## 发布到 VS Code 扩展市场
+
+上架后，其他人在 VS Code 扩展面板搜索 “FastLog 快速日志” 即可安装。
+
+### 首次准备
+
+1. 用 Microsoft 账号登录 [Marketplace 发布者管理页](https://marketplace.visualstudio.com/manage)。
+2. 左侧点 **Create publisher**，填写 **ID** 和 **Name**。ID 是唯一标识，创建后不能修改。
+3. 把本目录 `package.json` 中的 `"publisher": "local"` 改成你创建的 publisher ID。
+4. 扩展 ID 随之变为 `<publisher ID>.fastlog-workspace`。之前用 VSIX 本地安装的旧 ID 版本不会自动升级，需要在扩展面板卸载旧版，避免两个版本同时启用。
+
+### 方式一：网页上传（无需令牌）
+
+```bash
+npm ci
+npm run package
+```
+
+在管理页选择 publisher，点 **New extension** → **Visual Studio Code**，上传生成的 `.vsix`。之后每次发新版把 `package.json` 的 `version` 加一，再打包上传。
+
+### 方式二：GitHub Actions 自动发布（推荐，无需保存令牌）
+
+1. 在管理页打开 publisher，选 **Trusted Publishing** → **Create**，填写：
+   - Repository owner：`York989`
+   - Repository：`FastLogSave`
+   - Workflow：`publish-marketplace.yml`
+   - Environment：留空
+2. 在 GitHub 仓库的 Actions 页面手动运行 **Publish FastLog to Marketplace**。
+
+该流程会先跑编译检查、单测和 CLI 冒烟测试，再打包并发布，凭据由 Marketplace 短期签发，GitHub 里不需要保存任何 PAT。
+
+工作流里固定使用 `@vscode/vsce@4.1.1`（`--oidc` 从 4.x 起提供，仓库开发依赖中的 3.9.2 不支持该参数）。
+
 ## 开发验证
 
 需要 Node.js 22 或更新版本。在 `source/` 目录执行：
