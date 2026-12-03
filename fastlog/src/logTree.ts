@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'node:path';
 import { formatLogId, listLogs, LogEntry, relativeToWorkspace } from './logStore';
 
 export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
@@ -7,6 +8,10 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
   private logs: LogTreeItem[] = [];
   private watcher: vscode.FileSystemWatcher | undefined;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private directory: string | undefined;
+  private generation = 0;
+  private disposed = false;
+  private scans = new Map<string, { dirty: boolean; promise: Promise<void> }>();
 
   constructor(
     private readonly getDirectory: () => string | undefined,
@@ -26,37 +31,93 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
   }
 
   refresh = async (): Promise<void> => {
+    if (this.disposed) {
+      return;
+    }
     clearTimeout(this.refreshTimer);
-    this.disposeWatcher();
-    this.logs = [];
     const directory = this.getDirectory();
 
-    if (!directory) {
+    if (directory !== this.directory) {
+      this.generation++;
+      this.directory = directory;
+      this.disposeWatcher();
+      this.logs = [];
       this._onDidChangeTreeData.fire(undefined);
+
+      if (directory) {
+        const generation = this.generation;
+        const relativePattern = new vscode.RelativePattern(vscode.Uri.file(directory), '**/*.log');
+        this.watcher = vscode.workspace.createFileSystemWatcher(relativePattern);
+        const onChange = () => {
+          if (!this.disposed && generation === this.generation) {
+            this.scheduleRefresh();
+          }
+        };
+        this.watcher.onDidChange(onChange);
+        this.watcher.onDidCreate(onChange);
+        this.watcher.onDidDelete(onChange);
+      }
+    }
+
+    if (!directory) {
       return;
     }
 
-    const relativePattern = new vscode.RelativePattern(vscode.Uri.file(directory), '**/*.log');
-    this.watcher = vscode.workspace.createFileSystemWatcher(relativePattern);
-    this.watcher.onDidChange(this.scheduleRefresh);
-    this.watcher.onDidCreate(this.scheduleRefresh);
-    this.watcher.onDidDelete(this.scheduleRefresh);
-
-    try {
-      const workspaceFolder = this.getWorkspace();
-      this.logs = (await listLogs(directory)).map(log => new LogTreeItem(log, workspaceFolder));
-    } catch (error) {
-      vscode.window.setStatusBarMessage(`FastLog 读取失败：${(error as Error).message}`, 5000);
+    const existing = this.scans.get(directory);
+    if (existing) {
+      existing.dirty = true;
+      return existing.promise;
     }
-    this._onDidChangeTreeData.fire(undefined);
+
+    const scan = { dirty: false, promise: Promise.resolve() };
+    this.scans.set(directory, scan);
+    scan.promise = Promise.resolve().then(async () => {
+      try {
+        do {
+          scan.dirty = false;
+          const generation = this.generation;
+          const workspaceFolder = this.getWorkspace();
+          try {
+            const logs = await listLogs(directory);
+            if (this.isCurrent(directory, generation)) {
+              this.logs = logs.map(log => new LogTreeItem(log, workspaceFolder));
+              this._onDidChangeTreeData.fire(undefined);
+            }
+          } catch (error) {
+            if (this.isCurrent(directory, generation)) {
+              vscode.window.setStatusBarMessage(`FastLog 读取失败：${(error as Error).message}`, 5000);
+            }
+          }
+        } while (scan.dirty && !this.disposed && this.directory === directory);
+      } finally {
+        this.scans.delete(directory);
+      }
+    });
+    return scan.promise;
   };
 
+  private isCurrent(directory: string, generation: number): boolean {
+    return !this.disposed && this.directory === directory
+      && this.getDirectory() === directory && this.generation === generation;
+  }
+
+  saved(log: LogEntry): void {
+    if (path.dirname(log.filePath) === this.directory) {
+      this.scheduleRefresh();
+    }
+  }
+
   private scheduleRefresh = (): void => {
+    if (this.disposed) {
+      return;
+    }
     clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => { void this.refresh(); }, 100);
   };
 
   dispose(): void {
+    this.disposed = true;
+    this.generation++;
     clearTimeout(this.refreshTimer);
     this.disposeWatcher();
     this._onDidChangeTreeData.dispose();
@@ -71,7 +132,7 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
 export class LogTreeItem extends vscode.TreeItem {
   constructor(
     readonly log: LogEntry,
-    workspaceFolder: string | undefined
+    readonly workspaceFolder: string | undefined
   ) {
     super(log.summary || log.fileName, vscode.TreeItemCollapsibleState.None);
 

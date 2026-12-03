@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import * as path from 'node:path';
 import {
   listLogs,
   LogEntry,
@@ -8,22 +7,47 @@ import {
   relativeToWorkspace,
   resolveLogDirectory,
   saveLog,
-  toPortablePath
+  summaryFromContent
 } from './logStore';
 import { LogTreeItem, LogTreeProvider } from './logTree';
 
-let treeProvider: LogTreeProvider | undefined;
-let statusBarItem: vscode.StatusBarItem | undefined;
-let extensionUri: vscode.Uri | undefined;
-
 export function activate(context: vscode.ExtensionContext): void {
-  extensionUri = context.extensionUri;
-  treeProvider = new LogTreeProvider(
-    () => getLogDirectoryFor(activeWorkspaceFolder()),
+  const register = (command: string, callback: Parameters<typeof vscode.commands.registerCommand>[1]) =>
+    context.subscriptions.push(vscode.commands.registerCommand(command, callback));
+  let visible = false;
+  let viewedFolder: string | undefined;
+  let interactiveSave: Promise<LogEntry | undefined> | undefined;
+  const tree = new LogTreeProvider(
+    () => visible ? getLogDirectoryFor(activeWorkspaceFolder()) : undefined,
     () => activeWorkspaceFolder()?.fsPath
   );
-  vscode.window.registerTreeDataProvider('fastlog.logs', treeProvider);
-  vscode.commands.registerCommand('fastlog.open', async (item?: LogTreeItem | vscode.Uri) => {
+  const view = vscode.window.createTreeView('fastlog.logs', { treeDataProvider: tree });
+  const afterSave = (log: LogEntry | undefined) => {
+    if (log && view.visible) {
+      tree.saved(log);
+    }
+    return log;
+  };
+  const syncView = () => {
+    visible = view.visible;
+    viewedFolder = activeWorkspaceFolder()?.toString();
+    return tree.refresh();
+  };
+  context.subscriptions.push(tree, view, view.onDidChangeVisibility(syncView),
+    vscode.workspace.onDidChangeWorkspaceFolders(syncView),
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      if (view.visible && activeWorkspaceFolder()?.toString() !== viewedFolder) {
+        void syncView();
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (view.visible && event.affectsConfiguration('fastlog.logDirectory', activeWorkspaceFolder())) {
+        void syncView();
+      }
+    }));
+  void syncView();
+
+  register('fastlog.open', async (item?: LogTreeItem | vscode.Uri) => {
     if (item instanceof vscode.Uri) {
       await vscode.window.showTextDocument(item, { preview: false });
       return;
@@ -34,97 +58,79 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  vscode.commands.registerCommand('fastlog.refresh', () => treeProvider?.refresh());
-  vscode.commands.registerCommand('fastlog.chooseDirectory', async () => {
-    const chosen = await chooseLogDirectory(activeWorkspaceFolder());
+  register('fastlog.refresh', syncView);
+  register('fastlog.chooseDirectory', async () => {
+    const target = activeWorkspaceFolder();
+    const chosen = await chooseLogDirectory(target);
     if (chosen) {
       void vscode.window.setStatusBarMessage(
-        `FastLog：日志目录已设为 ${relativeToWorkspace(chosen, activeWorkspaceFolder()?.fsPath)}`,
+        `FastLog：日志目录已设为 ${relativeToWorkspace(chosen, target?.fsPath)}`,
         4000
       );
     }
   });
-  vscode.commands.registerCommand('fastlog.resetDirectory', async () => {
+  register('fastlog.resetDirectory', async () => {
     const workspaceFolder = activeWorkspaceFolder();
     if (!workspaceFolder) {
       void vscode.window.showErrorMessage('请先打开一个文件夹。');
       return;
     }
 
-    await vscode.workspace.getConfiguration('fastlog', workspaceFolder).update(
-      'logDirectory',
-      undefined,
-      vscode.ConfigurationTarget.Workspace
-    );
-    await treeProvider?.refresh();
-    void vscode.window.setStatusBarMessage('FastLog：已恢复默认日志目录 logs', 4000);
-  });
-  vscode.commands.registerCommand('fastlog.save', async (summary?: string, content?: string, workspace?: vscode.Uri) => {
-    const target = workspace ?? activeWorkspaceFolder();
-    if (!target) {
-      void vscode.window.showErrorMessage('请先打开一个文件夹，再保存日志。');
-      return undefined;
+    try {
+      await vscode.workspace.getConfiguration('fastlog', workspaceFolder).update(
+        'logDirectory', undefined, directorySettingTarget()
+      );
+      const current = getLogDirectoryFor(workspaceFolder)!;
+      void vscode.window.setStatusBarMessage(`FastLog：当前日志目录 ${relativeToWorkspace(current, workspaceFolder.fsPath)}`, 4000);
+    } catch (error) {
+      void vscode.window.showErrorMessage(`FastLog 无法重置目录：${(error as Error).message}`);
     }
-
+  });
+  register('fastlog.save', async (summary?: string, content?: string, workspace?: vscode.Uri) => {
+    const target = workspace ?? activeWorkspaceFolder();
     const directory = getLogDirectoryFor(target);
-    if (!directory) {
+    if (!target || !directory) {
       void vscode.window.showErrorMessage('请先打开一个文件夹，再保存日志。');
       return undefined;
     }
 
     if (summary === undefined || content === undefined) {
-      return collectAndSave(directory);
+      interactiveSave ??= collectAndSave(directory, target).then(afterSave).finally(() => { interactiveSave = undefined; });
+      return interactiveSave;
     }
 
-    return saveLogWithProgress(directory, summary, content);
+    return saveAndNotify(directory, summary, content, target).then(afterSave);
   });
 
-  vscode.commands.registerCommand('fastlog.copyReference', async (item?: LogTreeItem | LogEntry) => {
-    return copyForItem(item, log => referenceFor(log.filePath, activeWorkspaceFolder()?.fsPath));
+  register('fastlog.copyReference', async (item?: LogTreeItem | LogEntry) => {
+    const workspace = item instanceof LogTreeItem ? item.workspaceFolder : activeWorkspaceFolder()?.fsPath;
+    return copyForItem(item, log => referenceFor(log.filePath, workspace));
   });
 
-  vscode.commands.registerCommand('fastlog.copyPath', async (item?: LogTreeItem | LogEntry) => {
+  register('fastlog.copyPath', async (item?: LogTreeItem | LogEntry) => {
     return copyForItem(item, log => log.filePath);
   });
 
-  vscode.commands.registerCommand('fastlog.copyId', async (item?: LogTreeItem | LogEntry) => {
+  register('fastlog.copyId', async (item?: LogTreeItem | LogEntry) => {
     return copyForItem(item, log => log.id);
   });
 
-  vscode.commands.registerCommand('fastlog.saveDirect', async (directory: string, summary: string, content: string) =>
-    saveLogWithProgress(directory, summary, content)
-  );
-  vscode.commands.registerCommand('fastlog._saveClipboard', async (summary: string) => {
-    const target = activeWorkspaceFolder();
-    const directory = target ? getLogDirectoryFor(target) : undefined;
-    if (!directory) {
-      throw new Error('无法确定日志目录');
+  register('fastlog.saveDirect', (directory: string, summary: string, content: string) => {
+    if (!directory || typeof summary !== 'string' || typeof content !== 'string') {
+      return undefined;
     }
-    return saveLogWithProgress(directory, summary, await vscode.env.clipboard.readText());
+    return saveAndNotify(directory, summary, content, activeWorkspaceFolder()).then(afterSave);
   });
 
-  statusBarItem = vscode.window.createStatusBarItem();
+  const statusBarItem = vscode.window.createStatusBarItem();
   statusBarItem.text = '$(zap) FastLog';
   statusBarItem.tooltip = new vscode.MarkdownString(
     '**FastLog 快速日志**\n\n点击或按 `Ctrl+Alt+L` 保存日志\n\n- 默认保存到 `logs/`，可用命令 `FastLog: 选择日志目录` 修改\n- 复制 `日志：...` 给 Agent\n- 左侧活动栏可查看全部日志'
   );
   statusBarItem.command = 'fastlog.save';
   statusBarItem.show();
-
-  vscode.commands.registerCommand('fastlog.help', showHelp);
-
-  vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('fastlog.logDirectory', activeWorkspaceFolder())) {
-      void treeProvider?.refresh();
-    }
-  });
-
-  void treeProvider.refresh();
-}
-
-export function deactivate(): void {
-  treeProvider?.dispose();
-  statusBarItem?.dispose();
+  context.subscriptions.push(statusBarItem);
+  register('fastlog.help', () => showHelp(context.extensionUri));
 }
 
 function activeWorkspaceFolder(): vscode.Uri | undefined {
@@ -133,82 +139,101 @@ function activeWorkspaceFolder(): vscode.Uri | undefined {
     ?? vscode.workspace.workspaceFolders?.[0]?.uri;
 }
 
-function showHelp(): void {
+function showHelp(extensionUri: vscode.Uri): void {
   void vscode.window.showInformationMessage(
     'FastLog：先复制日志，再点击状态栏 FastLog 或按 Ctrl+Alt+L，填写简介并保存。左侧活动栏“快速日志”可查看、打开和复制日志引用。',
     '打开 README'
-  ).then(action => {
+  ).then(async action => {
     if (action === '打开 README') {
-      if (extensionUri) {
-        void vscode.window.showTextDocument(vscode.Uri.joinPath(extensionUri, 'README.md'));
+      try {
+        const files = await vscode.workspace.fs.readDirectory(extensionUri);
+        const readme = files.find(([name]) => name.toLowerCase() === 'readme.md');
+        if (readme) {
+          await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(extensionUri, readme[0]));
+        }
+      } catch (error) {
+        void vscode.window.showErrorMessage(`FastLog 无法打开使用说明：${(error as Error).message}`);
       }
     }
   });
 }
 
 function getLogDirectoryFor(workspaceFolder?: vscode.Uri): string | undefined {
+  if (!workspaceFolder) {
+    return undefined;
+  }
   const configured = vscode.workspace.getConfiguration('fastlog', workspaceFolder).get<string>('logDirectory') || 'logs';
-  return resolveLogDirectory(workspaceFolder?.fsPath, configured);
+  return resolveLogDirectory(workspaceFolder.fsPath, configured);
 }
 
-async function saveLogWithProgress(directory: string, summary: string, content: string): Promise<LogEntry | undefined> {
+async function saveAndNotify(directory: string, summary: string, content: string, workspace?: vscode.Uri): Promise<LogEntry | undefined> {
   try {
     const log = await saveLog(directory, summary, content);
-    const reference = referenceFor(log.filePath, activeWorkspaceFolder()?.fsPath);
+    const reference = referenceFor(log.filePath, workspace?.fsPath);
     void vscode.window.showInformationMessage(
       `已保存：${log.fileName}`,
       '复制日志引用',
       '打开日志'
     ).then(action => {
       if (action === '复制日志引用') {
-        void vscode.env.clipboard.writeText(reference);
-        void vscode.window.setStatusBarMessage('FastLog：日志引用已复制', 2500);
+        void copyText(reference);
       } else if (action === '打开日志') {
         void vscode.window.showTextDocument(vscode.Uri.file(log.filePath), { preview: false });
       }
     });
     return log;
   } catch (error) {
-    void vscode.window.showErrorMessage(`FastLog 保存失败：${(error as Error).message}`);
+    void vscode.window.showErrorMessage(`FastLog 无法写入 ${directory}：${(error as Error).message}。可通过“FastLog: 选择日志目录”更改位置。`);
     return undefined;
-  }
-  finally {
-    void treeProvider?.refresh();
   }
 }
 
-async function collectAndSave(directory: string): Promise<LogEntry | undefined> {
-  const clipboard = await vscode.env.clipboard.readText();
-  if (!clipboard.trim()) {
+async function collectAndSave(directory: string, workspace: vscode.Uri): Promise<LogEntry | undefined> {
+  let clipboard: string;
+  try {
+    clipboard = await vscode.env.clipboard.readText();
+  } catch (error) {
+    void vscode.window.showErrorMessage(`FastLog 无法读取剪贴板：${(error as Error).message}`);
+    return undefined;
+  }
+  if (!/\S/u.test(clipboard)) {
     void vscode.window.showWarningMessage('剪贴板是空的。请先复制日志，再点击 FastLog。');
     return undefined;
   }
 
   const summary = await vscode.window.showInputBox({
-    prompt: '日志简介（用于文件名，可留空）',
-    placeHolder: '例如：蓝牙重连失败',
+    title: `FastLog：保存到 ${relativeToWorkspace(directory, workspace.fsPath)}`,
+    prompt: '输入简介，或直接回车使用正文首个非空行。Esc 取消。',
+    placeHolder: summaryFromContent(clipboard),
     ignoreFocusOut: true
   });
   if (summary === undefined) {
     return undefined;
   }
 
-  return saveLogWithProgress(directory, summary, clipboard);
+  return saveAndNotify(directory, summary, clipboard, workspace);
 }
 
 async function copyForItem(item: LogTreeItem | LogEntry | undefined, getText: (log: LogEntry) => string): Promise<string> {
-  let log = item instanceof LogTreeItem ? item.log : item;
-
-  if (!log) {
-    const selection = await pickLog();
-    if (!selection) {
+  try {
+    const log = (item instanceof LogTreeItem ? item.log : item) ?? (await pickLog())?.log;
+    if (!log) {
       return '';
     }
-    log = selection.log;
-  }
-
-  try {
     const text = getText(log);
+    if (!text) {
+      void vscode.window.showInformationMessage('这份日志没有时间戳 ID，可复制日志引用或完整路径。');
+      return '';
+    }
+    return copyText(text);
+  } catch (error) {
+    void vscode.window.showErrorMessage(`FastLog 无法选择日志：${(error as Error).message}`);
+    return '';
+  }
+}
+
+async function copyText(text: string): Promise<string> {
+  try {
     await vscode.env.clipboard.writeText(text);
     void vscode.window.setStatusBarMessage('FastLog：已复制', 2500);
     return text;
@@ -243,10 +268,11 @@ async function pickLog(): Promise<{ label: string; log: LogEntry } | undefined> 
 }
 
 async function chooseLogDirectory(workspaceFolder?: vscode.Uri): Promise<string | undefined> {
-  workspaceFolder ??= activeWorkspaceFolder();
-  const configuration = workspaceFolder
-    ? vscode.workspace.getConfiguration('fastlog', workspaceFolder)
-    : vscode.workspace.getConfiguration('fastlog');
+  if (!workspaceFolder) {
+    void vscode.window.showInformationMessage('请先打开要保存日志的工作区文件夹。');
+    return undefined;
+  }
+  const configuration = vscode.workspace.getConfiguration('fastlog', workspaceFolder);
   const selection = await vscode.window.showOpenDialog({
     canSelectFiles: false,
     canSelectFolders: true,
@@ -261,23 +287,21 @@ async function chooseLogDirectory(workspaceFolder?: vscode.Uri): Promise<string 
   }
 
   const chosen = selection[0].fsPath;
-  const persisted = workspaceFolder && isInsideWorkspace(workspaceFolder.fsPath, chosen)
-    ? toPortablePath(path.relative(workspaceFolder.fsPath, chosen)) || '.'
-    : chosen;
+  const persisted = relativeToWorkspace(chosen, workspaceFolder.fsPath);
 
   try {
-    await configuration.update('logDirectory', persisted, vscode.ConfigurationTarget.Workspace);
+    await configuration.update('logDirectory', persisted, directorySettingTarget());
   } catch (error) {
     void vscode.window.showErrorMessage(`FastLog 无法保存目录设置：${(error as Error).message}`);
     return undefined;
   }
 
-  await treeProvider?.refresh();
   return chosen;
 }
 
-function isInsideWorkspace(workspaceFolder: string, target: string): boolean {
-  const relative = path.relative(path.resolve(workspaceFolder), path.resolve(target));
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+function directorySettingTarget(): vscode.ConfigurationTarget {
+  return vscode.workspace.workspaceFile || (vscode.workspace.workspaceFolders?.length ?? 0) > 1
+    ? vscode.ConfigurationTarget.WorkspaceFolder
+    : vscode.ConfigurationTarget.Workspace;
 }
 

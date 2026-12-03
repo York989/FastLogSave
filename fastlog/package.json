@@ -112,6 +112,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "fastlog.saveDirect",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "fastlog.save",
@@ -180,7 +186,7 @@
     "build": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "test": "npm run build && node --test test/*.test.js",
-    "check": "npm run build && node --check media/save.js && node --check cli/fastlog.js",
+    "check": "npm run build && node --check cli/fastlog.js",
     "test:integration": "npm run build && node test/integration/index.js",
     "test:delivery": "pwsh -NoProfile -File test/delivery.test.ps1",
     "vscode:prepublish": "npm run build",

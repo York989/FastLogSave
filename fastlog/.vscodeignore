@@ -4,6 +4,7 @@
 docs/
 node_modules/
 src/
+dist/savePanel.js
 test/
 build-delivery.ps1
 .tmp-*/
