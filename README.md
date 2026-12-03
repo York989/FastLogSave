@@ -7,11 +7,11 @@ FastLog 是一个 VS Code 扩展：把剪贴板中的日志保存为本地 `.log
 - **自定义目录**：按工作区选择日志目录，支持相对路径和绝对路径。
 - **Agent 查询**：通过引用直接读取，或用 CLI 按 ID、文件名查询和列出最近的日志。
 
-[下载 0.1.8 交付包](dist/FastLog-0.1.8.zip) · [扩展使用说明](fastlog/README.md) · [Agent Skill](fastlog/skills/fastlog/SKILL.md) · [贡献指南](CONTRIBUTING.md)
+[下载 0.1.9 交付包](dist/FastLog-0.1.9.zip) · [更新记录](fastlog/CHANGELOG.md) · [扩展使用说明](fastlog/README.md) · [Agent Skill](fastlog/skills/fastlog/SKILL.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 安装
 
-需要 VS Code 1.96 或更新版本。从上面的链接下载 ZIP 并解压，然后安装其中的 `fastlog-workspace-0.1.8.vsix`。VSIX 是扩展安装文件，不需要再次解压。
+需要 VS Code 1.96 或更新版本。从上面的链接下载 ZIP 并解压，然后安装其中的 `fastlog-workspace-0.1.9.vsix`。VSIX 是扩展安装文件，不需要再次解压。
 
 ### Windows 默认 Profile
 
@@ -20,8 +20,8 @@ FastLog 是一个 VS Code 扩展：把剪贴板中的日志保存为本地 `.log
 也可以在 Windows PowerShell 中安装。下面假设 ZIP 已下载到当前目录，且交付包保持现有的顶层目录结构：
 
 ```powershell
-Expand-Archive -LiteralPath .\FastLog-0.1.8.zip -DestinationPath .
-code --install-extension ".\FastLog-0.1.8\fastlog-workspace-0.1.8.vsix" --force
+Expand-Archive -LiteralPath .\FastLog-0.1.9.zip -DestinationPath .
+code --install-extension ".\FastLog-0.1.9\fastlog-workspace-0.1.9.vsix" --force
 ```
 
 如果终端找不到 `code`，可使用上面的图形界面安装方式。
@@ -33,11 +33,11 @@ code --install-extension ".\FastLog-0.1.8\fastlog-workspace-0.1.8.vsix" --force
 随后使用 **Install from VSIX...**；或者在解压 ZIP 的目录运行：
 
 ```powershell
-code --profile "new (clang)" --install-extension ".\FastLog-0.1.8\fastlog-workspace-0.1.8.vsix" --force
+code --profile "new (clang)" --install-extension ".\FastLog-0.1.9\fastlog-workspace-0.1.9.vsix" --force
 code --profile "new (clang)" --list-extensions --show-versions
 ```
 
-将 `new (clang)` 换成 VS Code 中实际显示的 Profile 名称。名称含空格或括号时保留引号；安装成功后，列表中应包含 `local.fastlog-workspace@0.1.8`。
+将 `new (clang)` 换成 VS Code 中实际显示的 Profile 名称。名称含空格或括号时保留引号；安装成功后，列表中应包含 `local.fastlog-workspace@0.1.9`。
 
 ### WSL 工作区
 
@@ -53,10 +53,10 @@ FastLog 直接读写工作区文件。在 WSL 工作区中，请确保它在 WSL
 ## 快速上手
 
 1. 在任意程序中复制日志文本。
-2. 在已打开文件夹的 VS Code 中按 `Ctrl+Shift+P`（macOS 为 `Cmd+Shift+P`），运行 `FastLog: 保存日志`。
-3. 输入简介并按回车；简介可以留空。保存成功后，可在通知中选择“复制日志引用”或“打开日志”。
+2. 在已打开文件夹的 VS Code 中点击底部状态栏 `⚡ FastLog`。输入框标题显示保存目录，占位文字预览默认简介。
+3. 直接按回车，使用正文首个非空行作简介；也可改填一句简介。按 `Esc` 不写文件。保存成功后，可在通知中选择“复制日志引用”或“打开日志”。
 
-还可以点击状态栏的 `FastLog`、编辑器标题栏的 `+` 或活动栏“快速日志”视图中的 `+`，也可使用 `Ctrl+Alt+L`（macOS 为 `Cmd+Alt+L`）。剪贴板为空时请先复制日志。
+也可用 `Ctrl+Alt+L`（macOS 为 `Cmd+Alt+L`）、命令面板的 `FastLog: 保存日志` 或“快速日志”视图的 `+`。保存不会改写剪贴板；要把路径发给 Agent 时再点“复制日志引用”。
 
 例如，简介为“蓝牙重连失败”时，文件名可能为 `20261129-013025-蓝牙重连失败.log`。时间戳使用本地时间，精确到秒；同一秒内再次保存会使用 `20261129-013025-2-蓝牙重连失败.log` 等文件名，避免覆盖。侧边栏会递归列出目录中的 `.log` 文件，也能打开手动放入的日志。
 
@@ -72,7 +72,7 @@ FastLog 直接读写工作区文件。在 WSL 工作区中，请确保它在 WSL
 
 相对路径以工作区根目录为基准；也支持该扩展宿主所在系统的绝对路径。目录不存在时，保存日志会自动创建。运行 `FastLog: 恢复默认日志目录` 可清除工作区层的设置；若其他设置层仍配置了该项，VS Code 会按设置优先级取值。
 
-多根工作区中，扩展优先使用活动编辑器所属的文件夹，否则使用第一个文件夹。目录选择写入工作区层设置，可能保存在 `.code-workspace` 文件中；下面的 CLI 只读取 `--workspace` 所指文件夹的 `.vscode/settings.json`。需要两者一致时，请在该文件夹的设置文件中配置相同的目录。
+多根工作区中，先点目标文件夹中的编辑器再选择目录。选择结果写入该文件夹的 `.vscode/settings.json`，不会更改其他根；没有活动工作区文件时使用第一个根。侧栏会跟随活动根切换。以前写入 `.code-workspace` 的目录仍按 VS Code 的设置优先级生效；需要 CLI 使用相同位置时，为对应文件夹选择一次目录。
 
 ## 给 Agent 使用
 

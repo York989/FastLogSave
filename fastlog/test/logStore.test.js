@@ -184,6 +184,34 @@ test('listLogs returns no logs when the directory does not exist', async () => {
   assert.deepEqual(await listLogs(path.join(workspace, 'missing')), []);
 });
 
+test('indexing skips tooling directories unless one is explicitly selected as the root', async () => {
+  const workspace = await createTempWorkspace();
+  for (const name of ['.git', 'node_modules', '.vscode-test', 'service']) {
+    const directory = path.join(workspace, name);
+    await fs.mkdir(directory);
+    await fs.writeFile(path.join(directory, name + '.log'), 'text');
+  }
+  assert.deepEqual((await listLogs(workspace)).map(log => log.fileName), ['service.log']);
+  const selected = await listLogs(path.join(workspace, 'node_modules'));
+  assert.deepEqual(selected.map(log => log.fileName), ['node_modules.log']);
+});
+
+test('a cancelled index stops before opening the next directory', async context => {
+  const workspace = await createTempWorkspace();
+  await fs.mkdir(path.join(workspace, 'later'));
+  const controller = new AbortController();
+  const original = fs.readdir.bind(fs);
+  const reads = [];
+  context.mock.method(fs, 'readdir', async (...args) => {
+    reads.push(args[0]);
+    const result = await original(...args);
+    controller.abort();
+    return result;
+  });
+  await assert.rejects(listLogs(workspace, controller.signal), { name: 'AbortError' });
+  assert.deepEqual(reads, [workspace]);
+});
+
 test('referenceFor uses a workspace-relative portable path or an absolute portable path', async () => {
   const workspace = await createTempWorkspace();
   const workspaceLog = path.join(workspace, 'logs', '20261129-230405-log.log');

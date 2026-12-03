@@ -276,7 +276,7 @@ function parseArgs(argv) {
   return { positional, workspace, help };
 }
 
-async function resolveReference(store, workspaceFolder, reference) {
+async function resolveReference(workspaceFolder, reference) {
   const target = path.isAbsolute(reference)
     ? path.resolve(reference)
     : path.resolve(workspaceFolder, reference);
@@ -300,14 +300,7 @@ async function resolveReference(store, workspaceFolder, reference) {
   return displayPath;
 }
 
-async function findCommand(store, workspaceFolder, logDirectory, query) {
-  const reference = store.parseLogReference(query);
-
-  if (reference) {
-    process.stdout.write((await resolveReference(store, workspaceFolder, reference)) + '\n');
-    return 0;
-  }
-
+async function findCommand(store, logDirectory, query) {
   const logs = await store.listLogs(logDirectory);
 
   if (logs.length === 0) {
@@ -403,26 +396,24 @@ async function main() {
 
   const store = loadStore();
   const workspaceFolder = resolveWorkspaceFolder(workspace);
-  const logDirectory = await store.resolveLogDirectory(
-    workspaceFolder,
-    readConfiguredDirectory(workspaceFolder)
-  );
-
-  if (!logDirectory) {
-    throw new CliError('无法确定日志目录。');
-  }
-
+  const query = positional[1];
   if (command === 'find') {
-    const query = positional[1];
     if (query === undefined || !query.trim()) {
       process.stderr.write('find 需要一个 ID、文件名或“日志：路径”参数。\n\n');
       showUsage(process.stderr);
       return 1;
     }
-    return findCommand(store, workspaceFolder, logDirectory, query);
+    const reference = store.parseLogReference(query);
+    if (reference) {
+      process.stdout.write((await resolveReference(workspaceFolder, reference)) + '\n');
+      return 0;
+    }
   }
 
-  return recentCommand(store, workspaceFolder, logDirectory, positional[1]);
+  const directory = store.resolveLogDirectory(workspaceFolder, readConfiguredDirectory(workspaceFolder));
+  return command === 'find'
+    ? findCommand(store, directory, query)
+    : recentCommand(store, workspaceFolder, directory, query);
 }
 
 main().then(

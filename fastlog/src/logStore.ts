@@ -13,6 +13,7 @@ const RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
 const MAX_SERIAL = 1000;
 const MAX_SUMMARY_BYTES = 255 - `yyyyMMdd-HHmmss-${MAX_SERIAL}-.log`.length;
 const fileNameOrder = new Intl.Collator('en', { numeric: true });
+const indexExclusions = new Set(['.git', 'node_modules', '.vscode-test']);
 
 export function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -195,7 +196,8 @@ export async function saveLog(
   return entry;
 }
 
-export async function listLogs(logDirectory: string): Promise<LogEntry[]> {
+export async function listLogs(logDirectory: string, signal?: AbortSignal): Promise<LogEntry[]> {
+  signal?.throwIfAborted();
   let rootEntries;
   try {
     rootEntries = await fs.readdir(logDirectory, { withFileTypes: true });
@@ -212,10 +214,15 @@ export async function listLogs(logDirectory: string): Promise<LogEntry[]> {
   ];
 
   while (pending.length > 0) {
+    signal?.throwIfAborted();
     const current = pending.pop()!;
     for (const entry of current.entries) {
       const filePath = path.join(current.directory, entry.name);
       if (entry.isDirectory()) {
+        signal?.throwIfAborted();
+        if (indexExclusions.has(entry.name)) {
+          continue;
+        }
         try {
           const childEntries = await fs.readdir(filePath, { withFileTypes: true });
           pending.push({ directory: filePath, entries: childEntries });
@@ -231,6 +238,7 @@ export async function listLogs(logDirectory: string): Promise<LogEntry[]> {
     }
   }
 
+  signal?.throwIfAborted();
   return logs.sort((left, right) => {
     const leftTimestamped = left.id ? 0 : 1;
     const rightTimestamped = right.id ? 0 : 1;

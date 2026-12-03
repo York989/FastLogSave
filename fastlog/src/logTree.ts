@@ -11,6 +11,7 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
   private directory: string | undefined;
   private generation = 0;
   private disposed = false;
+  private scanController: AbortController | undefined;
   private scans = new Map<string, { dirty: boolean; promise: Promise<void> }>();
 
   constructor(
@@ -38,6 +39,7 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
     const directory = this.getDirectory();
 
     if (directory !== this.directory) {
+      this.scanController?.abort();
       this.generation++;
       this.directory = directory;
       this.disposeWatcher();
@@ -75,10 +77,15 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
       try {
         do {
           scan.dirty = false;
+          if (this.disposed || this.directory !== directory) {
+            break;
+          }
           const generation = this.generation;
           const workspaceFolder = this.getWorkspace();
+          const controller = new AbortController();
+          this.scanController = controller;
           try {
-            const logs = await listLogs(directory);
+            const logs = await listLogs(directory, controller.signal);
             if (this.isCurrent(directory, generation)) {
               this.logs = logs.map(log => new LogTreeItem(log, workspaceFolder));
               this._onDidChangeTreeData.fire(undefined);
@@ -86,6 +93,10 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
           } catch (error) {
             if (this.isCurrent(directory, generation)) {
               vscode.window.setStatusBarMessage(`FastLog 读取失败：${(error as Error).message}`, 5000);
+            }
+          } finally {
+            if (this.scanController === controller) {
+              this.scanController = undefined;
             }
           }
         } while (scan.dirty && !this.disposed && this.directory === directory);
@@ -117,6 +128,7 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
 
   dispose(): void {
     this.disposed = true;
+    this.scanController?.abort();
     this.generation++;
     clearTimeout(this.refreshTimer);
     this.disposeWatcher();

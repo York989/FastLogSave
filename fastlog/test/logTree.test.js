@@ -51,8 +51,8 @@ function createHarness(context) {
     }
   };
   const store = {
-    listLogs(value) {
-      return new Promise((resolve, reject) => scans.push({ directory: value, resolve, reject }));
+    listLogs(value, signal) {
+      return new Promise((resolve, reject) => scans.push({ directory: value, signal, resolve, reject }));
     },
     formatLogId: value => value,
     relativeToWorkspace: value => value
@@ -123,6 +123,7 @@ test('switching directories rejects stale results, including when switching back
   await Promise.resolve();
   harness.setDirectory('B');
   const second = provider.refresh();
+  assert.equal(scans[0].signal.aborted, true);
   await Promise.resolve();
   assert.equal(watchers[0].disposed, true);
   scans[1].resolve([log('B')]);
@@ -173,6 +174,7 @@ test('a successful scan cannot update a disposed provider', async context => {
   await Promise.resolve();
   const events = provider._onDidChangeTreeData.count;
   provider.dispose();
+  assert.equal(scans[0].signal.aborted, true);
   scans[0].resolve([log('late')]);
   await refresh;
   assert.deepEqual(provider.getChildren(), []);

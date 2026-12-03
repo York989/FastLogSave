@@ -2,7 +2,7 @@
   "name": "fastlog-workspace",
   "displayName": "FastLog 快速日志",
   "description": "快速保存日志、复制日志引用，并让 Agent 按 ID 查找日志。",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "publisher": "local",
   "private": true,
   "license": "MIT",
@@ -17,6 +17,13 @@
   "homepage": "https://github.com/York989/FastLogSave#readme",
   "engines": {
     "vscode": "^1.96.0"
+  },
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "FastLog 将日志写入工作区所在机器的磁盘，支持本机和 WSL 文件夹。"
+    }
   },
   "categories": [
     "Other"

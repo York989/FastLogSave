@@ -22,11 +22,12 @@ try {
 
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination $staging
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE') -Destination $staging
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'CHANGELOG.md') -Destination $staging
   Copy-Item -LiteralPath $vsix -Destination $staging
 
   $source = Join-Path $staging 'source'
   New-Item -ItemType Directory -Force -Path $source | Out-Null
-  $sourceItems = @('README.md', 'LICENSE', 'build-delivery.ps1', 'src', 'cli', 'skills', 'media', 'test', 'package.json', 'package-lock.json', 'tsconfig.json', '.npmrc', '.vscodeignore', '.gitignore')
+  $sourceItems = @('README.md', 'LICENSE', 'CHANGELOG.md', 'build-delivery.ps1', 'src', 'cli', 'skills', 'media', 'test', 'package.json', 'package-lock.json', 'tsconfig.json', '.npmrc', '.vscodeignore', '.gitignore')
   foreach ($item in $sourceItems) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination $source -Recurse -Force
   }

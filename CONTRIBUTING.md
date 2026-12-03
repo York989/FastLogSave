@@ -27,12 +27,12 @@ node test/smoke.js
 npm run test:integration
 ```
 
-- `npm run check` 编译 TypeScript，并检查 `media/save.js` 和 `cli/fastlog.js` 的 JavaScript 语法。
-- `npm test` 重新编译并运行日志存储单元测试。
+- `npm run check` 编译 TypeScript，并检查 `cli/fastlog.js` 的 JavaScript 语法。
+- `npm test` 重新编译并运行单元测试，覆盖保存、命名和日志列表等行为。
 - `node test/smoke.js` 验证 CLI 查询与日志内容；它依赖前面命令生成的 `dist/`。
-- `npm run test:integration` 编译并启动真实的 VS Code Extension Host，检查扩展注册、剪贴板保存、日志引用、打开日志和自定义目录。
+- `npm run test:integration` 编译并启动真实的 VS Code Extension Host，检查扩展注册、带参保存、落盘内容、打开日志和自定义目录。
 
-集成测试使用临时工作区和独立的 VS Code 用户数据目录，但会写入系统剪贴板。若图形环境或下载条件不可用，请在提交说明中注明未运行的检查及原因。
+集成测试使用临时工作区和独立的 VS Code 用户数据目录，默认不读写系统剪贴板。要检查真实剪贴板、回车保存或取消操作，请使用[隔离图形环境及 VSIX 实测说明](fastlog/test/integration/README.md)。若图形环境或下载条件不可用，请在提交说明中注明未运行的检查及原因。
 
 只需编译时可运行 `npm run build`；开发时可运行 `npm run watch` 持续编译。
 

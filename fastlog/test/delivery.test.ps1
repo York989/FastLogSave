@@ -52,9 +52,11 @@ try {
     $entries = @($archive.Entries | ForEach-Object { $_.FullName })
     $required = @(
       "$packageName/README.md",
+      "$packageName/CHANGELOG.md",
       "$packageName/LICENSE",
       "$packageName/$vsixName",
       "$packageName/source/LICENSE",
+      "$packageName/source/skills/fastlog/SKILL.md",
       "$packageName/source/.npmrc",
       "$packageName/source/.vscode/launch.json",
       "$packageName/source/.vscode/tasks.json"
@@ -66,6 +68,14 @@ try {
     }
     if ($entries -contains "$packageName/source/.vscode/settings.json") {
       throw 'Workspace settings must not be included in the delivery archive.'
+    }
+    $stream = $archive.GetEntry("$packageName/$vsixName").Open()
+    try {
+      if ((Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $vsix).Hash) {
+        throw 'The delivery archive does not contain the tested VSIX.'
+      }
+    } finally {
+      $stream.Dispose()
     }
   } finally {
     $archive.Dispose()
