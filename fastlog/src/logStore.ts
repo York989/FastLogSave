@@ -10,6 +10,9 @@ export interface LogEntry {
 }
 
 const RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
+const MAX_SERIAL = 1000;
+const MAX_SUMMARY_BYTES = 255 - `yyyyMMdd-HHmmss-${MAX_SERIAL}-.log`.length;
+const fileNameOrder = new Intl.Collator('en', { numeric: true });
 
 export function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -38,15 +41,24 @@ export function sanitizeSummary(rawSummary: string): string {
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[-. ]+$/g, '')
-    .slice(0, 80);
-  const compact = summary.replace(/[-. ]+$/g, '');
-
-  if (!compact || RESERVED.test(compact)) {
-    return compact ? '日志-' + compact : '未命名日志';
+    .replace(/[-. ]+$/g, '');
+  const candidate = RESERVED.test(summary) ? `日志-${summary}` : summary;
+  let compact = '';
+  let bytes = 0;
+  for (const character of candidate) {
+    bytes += Buffer.byteLength(character);
+    if (bytes > MAX_SUMMARY_BYTES || compact.length + character.length > 80) {
+      break;
+    }
+    compact += character;
   }
+  return compact.replace(/[-. ]+$/g, '') || '未命名日志';
+}
 
-  return compact;
+export function summaryFromContent(content: string): string {
+  const start = content.search(/\S/u);
+  const prefix = start < 0 ? '' : content.slice(start, start + 512);
+  return sanitizeSummary(prefix.split(/[\r\n\u2028\u2029]/u, 1)[0]);
 }
 
 export function parseLogFileName(fileName: string): Pick<LogEntry, 'id' | 'summary'> | undefined {
@@ -80,7 +92,8 @@ function validTimestamp(id: string): boolean {
 }
 
 function fileNameFor(id: string, summary: string, serial: number): string {
-  return `${id}${serial > 1 ? `-${serial}` : ''}-${summary}.log`;
+  const explicitSerial = serial > 1 || /^\d+-/.test(summary);
+  return `${id}${explicitSerial ? `-${serial}` : ''}-${summary}.log`;
 }
 
 export function toPortablePath(filePath: string): string {
@@ -88,17 +101,7 @@ export function toPortablePath(filePath: string): string {
 }
 
 export function referenceFor(filePath: string, workspaceFolder?: string): string {
-  if (workspaceFolder) {
-    const root = path.resolve(workspaceFolder);
-    const target = path.resolve(filePath);
-    const relative = path.relative(root, target);
-
-    if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
-      return '日志：' + toPortablePath(relative);
-    }
-  }
-
-  return '日志：' + toPortablePath(path.resolve(filePath));
+  return '日志：' + relativeToWorkspace(filePath, workspaceFolder);
 }
 
 export function parseLogReference(value: string): string | undefined {
@@ -124,39 +127,72 @@ export function resolveLogDirectory(
   return path.resolve(workspaceFolder, configured || 'logs');
 }
 
+interface ReservedLog {
+  entry: LogEntry;
+  handle: fs.FileHandle;
+}
+
+const reservations = new Map<string, Promise<ReservedLog>>();
+
+async function reserveLog(directory: string, id: string, summary: string): Promise<ReservedLog> {
+  await fs.mkdir(directory, { recursive: true });
+  const prefix = id + '-';
+  const occupied = new Set<number>();
+  for (const name of await fs.readdir(directory)) {
+    if (name.startsWith(prefix) && name.endsWith('.log')) {
+      const sequence = /^(\d+)-/.exec(name.slice(prefix.length));
+      occupied.add(sequence ? Number(sequence[1]) : 1);
+    }
+  }
+
+  for (let serial = 1; serial <= MAX_SERIAL; serial++) {
+    if (occupied.has(serial)) {
+      continue;
+    }
+    const fileName = fileNameFor(id, summary, serial);
+    const filePath = path.join(directory, fileName);
+    try {
+      const handle = await fs.open(filePath, 'wx', 0o666);
+      return { handle, entry: { id, summary, filePath, fileName } };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+    }
+  }
+  throw new Error(`这一秒的日志序号已用完，请稍后重试：${directory}`);
+}
+
 export async function saveLog(
   logDirectory: string,
   summary: string,
   content: string,
   now = new Date()
 ): Promise<LogEntry> {
-  await fs.mkdir(logDirectory, { recursive: true });
-
   const id = createLogId(now);
-  const safeSummary = sanitizeSummary(summary);
-  const existingCount = (await listLogs(logDirectory)).filter(log => log.id === id).length;
-  let serial = Math.max(1, existingCount + 1);
-
-  while (true) {
-    const fileName = fileNameFor(id, safeSummary, serial);
-    const filePath = path.join(logDirectory, fileName);
-
-    try {
-      const handle = await fs.open(filePath, 'wx', 0o666);
-      try {
-        await handle.writeFile(content, 'utf8');
-      } finally {
-        await handle.close();
-      }
-      return { id, summary: safeSummary, filePath, fileName };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EEXIST' || serial >= 1000) {
-        throw error;
-      }
-      serial += 1;
+  const directory = path.resolve(logDirectory);
+  const key = `${process.platform === 'win32' ? directory.toLowerCase() : directory}\0${id}`;
+  const name = summary.trim() ? sanitizeSummary(summary) : summaryFromContent(content);
+  const previous = reservations.get(key) ?? Promise.resolve();
+  const reserve = () => reserveLog(directory, id, name);
+  const reservation = previous.then(reserve, reserve);
+  reservations.set(key, reservation);
+  const { entry, handle } = await reservation.finally(() => {
+    if (reservations.get(key) === reservation) {
+      reservations.delete(key);
     }
+  });
+  try {
+    try {
+      await handle.writeFile(content, 'utf8');
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    await fs.rm(entry.filePath, { force: true });
+    throw error;
   }
+  return entry;
 }
 
 export async function listLogs(logDirectory: string): Promise<LogEntry[]> {
@@ -195,18 +231,13 @@ export async function listLogs(logDirectory: string): Promise<LogEntry[]> {
     }
   }
 
-  const compareTimestamped = (left: LogEntry, right: LogEntry) =>
-    right.fileName.localeCompare(left.fileName, 'en', { numeric: true });
-  const compareManual = (left: LogEntry, right: LogEntry) =>
-    right.fileName.localeCompare(left.fileName, 'en', { numeric: true });
-
   return logs.sort((left, right) => {
     const leftTimestamped = left.id ? 0 : 1;
     const rightTimestamped = right.id ? 0 : 1;
     if (leftTimestamped !== rightTimestamped) {
       return leftTimestamped - rightTimestamped;
     }
-    return leftTimestamped === 0 ? compareTimestamped(left, right) : compareManual(left, right);
+    return fileNameOrder.compare(right.fileName, left.fileName);
   });
 }
 
@@ -234,7 +265,7 @@ export function findLog(logs: LogEntry[], query: string): LogEntry[] {
   }
 
   return logs.filter(log => log.fileName.toLowerCase().includes(text.toLowerCase()));
-  }
+}
 
 export function relativeToWorkspace(filePath: string, workspaceFolder?: string): string {
   if (!workspaceFolder) {
@@ -242,8 +273,8 @@ export function relativeToWorkspace(filePath: string, workspaceFolder?: string):
   }
 
   const relative = path.relative(path.resolve(workspaceFolder), path.resolve(filePath));
-  if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
-    return toPortablePath(relative);
+  if (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
+    return toPortablePath(relative) || '.';
   }
 
   return toPortablePath(path.resolve(filePath));

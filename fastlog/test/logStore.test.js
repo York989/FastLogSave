@@ -8,6 +8,7 @@ const {
   createLogId,
   formatLogId,
   sanitizeSummary,
+  parseLogFileName,
   saveLog,
   listLogs,
   referenceFor,
@@ -17,7 +18,14 @@ const {
 } = require('../dist/logStore');
 
 async function createTempWorkspace() {
-  return fs.mkdtemp(path.join(os.tmpdir(), 'fastlog-test-'));
+  const root = await fs.realpath(os.tmpdir());
+  const workspace = await fs.mkdtemp(path.join(root, 'fastlog-test-'));
+  test.after(async () => {
+    if (path.dirname(await fs.realpath(workspace)) === root && path.basename(workspace).startsWith('fastlog-test-')) {
+      await fs.rm(workspace, { recursive: true, force: true });
+    }
+  });
+  return workspace;
 }
 
 function fixedDate() {
@@ -75,6 +83,76 @@ test('saveLog uses a suffix for same-second saves and keeps the first file uncha
   assert.equal(first.id, second.id);
   assert.equal(await fs.readFile(first.filePath, 'utf8'), 'first content');
   assert.equal(await fs.readFile(second.filePath, 'utf8'), 'second content');
+});
+
+test('saving at the workspace root never reads descendants, even when they contain logs', async context => {
+  const workspace = await createTempWorkspace();
+  const historicalDirectory = path.join(workspace, 'history');
+  await fs.mkdir(historicalDirectory);
+  await fs.writeFile(path.join(historicalDirectory, '20261129-230405-archived.log'), 'old');
+  const readDirectory = fs.readdir.bind(fs);
+  const visited = [];
+  context.mock.method(fs, 'readdir', async (directory, options) => {
+    visited.push(directory);
+    assert.equal(directory, workspace, 'saving should not crawl the workspace');
+    return readDirectory(directory, options);
+  });
+  const saved = await saveLog(workspace, 'now', 'new', fixedDate());
+  assert.equal(saved.fileName, '20261129-230405-now.log');
+  assert.ok(visited.length <= 1);
+});
+
+test('an empty summary uses the first nonblank line without changing clipboard bytes', async () => {
+  const workspace = await createTempWorkspace();
+  const body = '\r\n \t \r\n  404-error  \r\n' + '设备断开，是预期吗？\r\n'.repeat(20000);
+  const saved = await saveLog(workspace, ' \t', body, fixedDate());
+  assert.equal(saved.summary, '404-error');
+  assert.equal(parseLogFileName(saved.fileName).summary, saved.summary);
+  assert.deepEqual(await fs.readFile(saved.filePath), Buffer.from(body));
+});
+
+test('a long Unicode summary fits a portable file name and preserves complete code points', async () => {
+  const workspace = await createTempWorkspace();
+  const summary = '日志'.repeat(38) + '🐝'.repeat(20);
+  const saved = await saveLog(workspace, summary, 'payload', fixedDate());
+  assert.ok(Buffer.byteLength(saved.fileName, 'utf8') <= 255);
+  assert.ok(summary.startsWith(saved.summary));
+  assert.equal(Buffer.from(saved.summary).toString('utf8'), saved.summary);
+  assert.equal(parseLogFileName(saved.fileName).summary, saved.summary);
+});
+
+test('concurrent writes in the same second get separate slots and skip occupied suffixes', async () => {
+  const workspace = await createTempWorkspace();
+  await fs.writeFile(path.join(workspace, '20261129-230405-existing.log'), 'kept');
+  await fs.writeFile(path.join(workspace, '20261129-230405-3-previous.log'), 'also kept');
+  const entries = await Promise.all(['first', 'second', 'third'].map(summary =>
+    saveLog(workspace, summary, summary, fixedDate())));
+  const slots = entries.map(log => Number(log.fileName.split('-')[2]));
+  assert.deepEqual([...slots].sort((left, right) => left - right), [2, 4, 5]);
+  for (const entry of entries) {
+    assert.equal(await fs.readFile(entry.filePath, 'utf8'), entry.summary);
+  }
+  assert.equal(await fs.readFile(path.join(workspace, '20261129-230405-existing.log'), 'utf8'), 'kept');
+});
+
+test('an incomplete write does not leave a log or block the next save', async context => {
+  const workspace = await createTempWorkspace();
+  const open = fs.open.bind(fs);
+  const stub = context.mock.method(fs, 'open', async (...args) => {
+    const handle = await open(...args);
+    const write = handle.writeFile.bind(handle);
+    handle.writeFile = async () => {
+      await write('partial');
+      throw new Error('disk full');
+    };
+    return handle;
+  });
+  await assert.rejects(saveLog(workspace, 'retry', 'first', fixedDate()), /disk full/);
+  stub.mock.restore();
+  assert.deepEqual(await fs.readdir(workspace), []);
+  const saved = await saveLog(workspace, 'retry', 'second', fixedDate());
+  assert.equal(saved.fileName, '20261129-230405-retry.log');
+  assert.equal(await fs.readFile(saved.filePath, 'utf8'), 'second');
 });
 
 test('listLogs recursively lists logs, ignores other files, and sorts newest first', async () => {
