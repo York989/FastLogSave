@@ -1,0 +1,13 @@
+VSIX fastlog-workspace-0.1.9.vsix SHA-256 ea5f816f62816e1a708f976a00a7eba13c0f1302f77848a5b47efc30f113dab0; DISPLAY=:100
+VS Code 1.96.4
+Installing extensions...
+Extension 'fastlog-workspace-0.1.9.vsix' was successfully installed.
+Installed local.fastlog-workspace@0.1.9
+Trusted click (180, 729) "FastLog"
+Native Quick Input: "FASTLOG_UI_BYTES | input | 输入简介，或直接回车使用正文首个非空行。Esc 取消。 (Press 'Enter' to confirm or 'Escape' to cancel)"
+PASS Enter: logs/20261204-001144-验收-原样.log, 46 bytes, SHA-256 b527d9560a0c58b209cf611dd12f28954559f1beea0a0ddf209b2f6870b6dfc0
+Trusted click (875, 677) "复制日志引用"
+PASS Copy Reference: 日志：logs/20261204-001144-验收-原样.log
+Trusted click (288, 729) "FastLog"
+Native Quick Input: "FASTLOG_UI_BYTES | input | 输入简介，或直接回车使用正文首个非空行。Esc 取消。 (Press 'Enter' to confirm or 'Escape' to cancel)"
+PASS Esc: prompt closed; no additional files or changes to the saved log after 1.2 s

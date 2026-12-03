@@ -1,7 +1,7 @@
 {
-  "package": "FastLog-0.1.8.zip",
+  "package": "FastLog-0.1.9.zip",
   "extension": "fastlog-workspace",
-  "version": "0.1.8",
-  "sha256": "7eda8519e19a83f34861f8a99b3f7cae33dc2651709ab96244bddd1e6beade7e",
-  "createdAt": "2026-12-01T23:49:05+08:00"
+  "version": "0.1.9",
+  "sha256": "32352d50d3d249562d01d1af438e085c48079332199e4d7af221d07c7494a3b9",
+  "createdAt": "2026-12-04T00:13:31+08:00"
 }
