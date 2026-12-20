@@ -2,7 +2,7 @@
   "name": "fastlog-workspace",
   "displayName": "FastLog 快速日志",
   "description": "快速保存日志、复制日志引用，并让 Agent 按 ID 查找日志。",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "publisher": "local",
   "private": true,
   "license": "MIT",

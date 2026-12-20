@@ -62,21 +62,14 @@ export function summaryFromContent(content: string): string {
   return sanitizeSummary(prefix.split(/[\r\n\u2028\u2029]/u, 1)[0]);
 }
 
-export function parseLogFileName(fileName: string): Pick<LogEntry, 'id' | 'summary'> | undefined {
-  if (!/^[0-9]{8}-[0-9]{6}(-[0-9]+)?-.+\.log$/.test(fileName)) {
+export function parseLogFileName(fileName: string) {
+  const match = /^(\d{8}-\d{6})-(?:(\d+)-)?(.+)\.log$/i.exec(fileName);
+  if (!match || !validTimestamp(match[1])) {
     return undefined;
   }
 
-  const id = fileName.slice(0, 15);
-  const afterId = fileName.slice(16);
-  const serialMatch = /^([0-9]+)-(.+)$/.exec(afterId);
-  const summary = serialMatch ? serialMatch[2] : afterId;
-
-  if (!validTimestamp(id)) {
-    return undefined;
-  }
-
-  return { id, summary: summary.slice(0, -4) };
+  // 首条通常省略序号。简介以数字和连字符开头时，文件名会显式标记序号 1。
+  return { id: match[1], serial: Number(match[2] ?? 1), summary: match[3] };
 }
 
 function validTimestamp(id: string): boolean {
@@ -140,9 +133,11 @@ async function reserveLog(directory: string, id: string, summary: string): Promi
   const prefix = id + '-';
   const occupied = new Set<number>();
   for (const name of await fs.readdir(directory)) {
-    if (name.startsWith(prefix) && name.endsWith('.log')) {
-      const sequence = /^(\d+)-/.exec(name.slice(prefix.length));
-      occupied.add(sequence ? Number(sequence[1]) : 1);
+    if (name.startsWith(prefix)) {
+      const parsed = parseLogFileName(name);
+      if (parsed) {
+        occupied.add(parsed.serial);
+      }
     }
   }
 
@@ -208,7 +203,7 @@ export async function listLogs(logDirectory: string, signal?: AbortSignal): Prom
     throw error;
   }
 
-  const logs: LogEntry[] = [];
+  const logs: Array<{ entry: LogEntry; serial: number }> = [];
   const pending: Array<{ directory: string; entries: Dirent[] }> = [
     { directory: logDirectory, entries: rootEntries }
   ];
@@ -233,20 +228,22 @@ export async function listLogs(logDirectory: string, signal?: AbortSignal): Prom
         }
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.log')) {
         const parsed = parseLogFileName(entry.name);
-        logs.push({ id: parsed?.id ?? '', summary: parsed?.summary ?? entry.name, filePath, fileName: entry.name });
+        logs.push({
+          entry: { id: parsed?.id ?? '', summary: parsed?.summary ?? entry.name, filePath, fileName: entry.name },
+          serial: parsed?.serial ?? 0
+        });
       }
     }
   }
 
   signal?.throwIfAborted();
   return logs.sort((left, right) => {
-    const leftTimestamped = left.id ? 0 : 1;
-    const rightTimestamped = right.id ? 0 : 1;
-    if (leftTimestamped !== rightTimestamped) {
-      return leftTimestamped - rightTimestamped;
+    // 固定长度的时间戳可以直接比较。手动放入的文件 ID 为空，排在最后。
+    if (left.entry.id !== right.entry.id) {
+      return left.entry.id < right.entry.id ? 1 : -1;
     }
-    return fileNameOrder.compare(right.fileName, left.fileName);
-  });
+    return right.serial - left.serial || fileNameOrder.compare(right.entry.fileName, left.entry.fileName);
+  }).map(log => log.entry);
 }
 
 export function findLog(logs: LogEntry[], query: string): LogEntry[] {
@@ -255,24 +252,30 @@ export function findLog(logs: LogEntry[], query: string): LogEntry[] {
     return [];
   }
 
-  const normalized = text.replace(/\.log$/i, '');
-  const withoutReference = parseLogReference(text);
-  if (withoutReference) {
-    return logs.filter(log => toPortablePath(log.filePath).endsWith(toPortablePath(withoutReference))
-      || toPortablePath(log.filePath).endsWith('/' + toPortablePath(withoutReference)));
+  const reference = parseLogReference(text);
+  if (reference) {
+    const target = toPortablePath(reference);
+    return logs.filter(log => {
+      const file = toPortablePath(log.filePath);
+      return file === target || (!path.isAbsolute(reference) && file.endsWith('/' + target));
+    });
   }
 
-  const exact = logs.filter(log => log.id === normalized || log.fileName === text || log.fileName === normalized);
-  if (exact.length > 0) {
-    return exact;
+  const lowered = text.toLowerCase();
+  if (lowered.endsWith('.log')) {
+    return logs.filter(log => log.fileName.toLowerCase() === lowered);
   }
 
-  const idPrefix = /^(\d{8}-\d{6})(?:-(\d+))?$/.exec(normalized);
-  if (idPrefix) {
-    return logs.filter(log => log.id === idPrefix[1] && (!idPrefix[2] || log.fileName.startsWith(`${log.id}-${idPrefix[2]}-`)));
+  // 简介中也可能提及其他日志的 ID。按 ID 查询时只检查时间戳和序号。
+  const idQuery = /^(\d{8}(?:-\d{1,6})?)(?:-(\d+))?$/.exec(text);
+  if (idQuery) {
+    const [, prefix, serial] = idQuery;
+    return logs.filter(log => log.id.startsWith(prefix)
+      && (!serial || parseLogFileName(log.fileName)?.serial === Number(serial)));
   }
 
-  return logs.filter(log => log.fileName.toLowerCase().includes(text.toLowerCase()));
+  const exact = logs.filter(log => log.fileName.toLowerCase() === lowered + '.log');
+  return exact.length ? exact : logs.filter(log => log.fileName.toLowerCase().includes(lowered));
 }
 
 export function relativeToWorkspace(filePath: string, workspaceFolder?: string): string {

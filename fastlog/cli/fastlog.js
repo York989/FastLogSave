@@ -20,11 +20,12 @@ const USAGE = [
   'FastLog 日志查询 CLI（Agent 可直接调用）',
   '',
   '用法：',
-  '  node cli/fastlog.js find <ID|文件名|日志：路径> [--workspace <路径>]',
+  '  node cli/fastlog.js find <ID|文件名|关键词|日志：路径> [--workspace <路径>]',
   '  node cli/fastlog.js recent [数量] [--workspace <路径>]',
   '',
   '示例：',
   '  node cli/fastlog.js find 20261129-013025',
+  '  node cli/fastlog.js find 20261129-013025-2',
   '  node cli/fastlog.js find "20261129-013025-蓝牙连接失败.log"',
   '  node cli/fastlog.js find "日志：logs/20261129-013025-蓝牙连接失败.log"',
   '  node cli/fastlog.js recent 10',
@@ -34,6 +35,7 @@ const USAGE = [
   '  --workspace   工作区根目录，默认当前目录。',
   '                日志目录取自 .vscode/settings.json 的 fastlog.logDirectory（缺省 logs）。',
   '  find          唯一匹配时 stdout 只输出绝对路径；无匹配或多匹配时退出码为 1，候选输出到 stderr。',
+  '                ID 和日期前缀只查时间戳，可加序号（同秒首条为 -1）。带 .log 时精确匹配文件名。',
   '  recent        stdout 输出 JSON 数组，每项含 id、summary、path、reference。'
 ].join('\n');
 
@@ -233,15 +235,6 @@ function loadStore() {
   }
 }
 
-function parseIdQuery(value) {
-  const match = /^(\d{8}(?:-\d{1,6})?)(?:-(\d+))?$/.exec(value);
-  if (!match) {
-    return undefined;
-  }
-
-  return { prefix: match[1], serial: match[2] };
-}
-
 function parseArgs(argv) {
   const positional = [];
   let workspace;
@@ -308,30 +301,7 @@ async function findCommand(store, logDirectory, query) {
   }
 
   const trimmed = query.trim();
-  const normalized = trimmed.replace(/\.log$/i, '');
-  const lowered = normalized.toLowerCase();
-  const trimmedLowered = trimmed.toLowerCase();
-
-  let matches = logs.filter(log => {
-    const fileName = log.fileName.toLowerCase();
-    return log.id.toLowerCase() === lowered
-      || fileName === trimmedLowered
-      || fileName === lowered + '.log';
-  });
-
-  if (matches.length === 0) {
-    const idQuery = parseIdQuery(normalized);
-    if (idQuery) {
-      const idMatches = logs.filter(log => log.id.startsWith(idQuery.prefix));
-      matches = idQuery.serial
-        ? idMatches.filter(log => log.fileName.startsWith(`${log.id}-${idQuery.serial}-`))
-        : idMatches;
-    }
-  }
-
-  if (matches.length === 0) {
-    matches = logs.filter(log => log.fileName.toLowerCase().includes(lowered));
-  }
+  const matches = store.findLog(logs, trimmed);
 
   if (matches.length === 1) {
     process.stdout.write(toPosix(path.resolve(matches[0].filePath)) + '\n');

@@ -81,6 +81,22 @@ try {
     $archive.Dispose()
   }
 
+  # Run the same queries against the shipped CLI and compiled store, without the source tree.
+  $unpacked = Join-Path $temporaryRoot 'unpacked'
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($vsix, $unpacked)
+  $extension = Join-Path $unpacked 'extension'
+  $installed = Get-Content -Raw -LiteralPath (Join-Path $extension 'package.json') | ConvertFrom-Json
+  if ($installed.name -ne $package.name -or $installed.version -ne $package.version) {
+    throw 'The VSIX manifest does not match the source package.'
+  }
+  $testDirectory = New-Item -ItemType Directory -Path (Join-Path $extension 'test')
+  $smoke = Join-Path $testDirectory.FullName 'smoke.js'
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'smoke.js') -Destination $smoke
+  & node $smoke
+  if ($LASTEXITCODE -ne 0) {
+    throw 'The packaged CLI failed its smoke test.'
+  }
+
   Write-Output 'Delivery test passed.'
 } finally {
   if (Test-Path -LiteralPath $temporaryRoot) {

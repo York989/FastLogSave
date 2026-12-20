@@ -7,11 +7,11 @@ FastLog 是一个 VS Code 扩展：把剪贴板中的日志保存为本地 `.log
 - **自定义目录**：按工作区选择日志目录，支持相对路径和绝对路径。
 - **Agent 查询**：通过引用直接读取，或用 CLI 按 ID、文件名查询和列出最近的日志。
 
-[下载 0.1.9 交付包](dist/FastLog-0.1.9.zip) · [更新记录](fastlog/CHANGELOG.md) · [扩展使用说明](fastlog/README.md) · [Agent Skill](fastlog/skills/fastlog/SKILL.md) · [贡献指南](CONTRIBUTING.md)
+[下载 0.2.0 交付包](dist/FastLog-0.2.0.zip) · [更新记录](fastlog/CHANGELOG.md) · [扩展使用说明](fastlog/README.md) · [Agent Skill](fastlog/skills/fastlog/SKILL.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 安装
 
-需要 VS Code 1.96 或更新版本。从上面的链接下载 ZIP 并解压，然后安装其中的 `fastlog-workspace-0.1.9.vsix`。VSIX 是扩展安装文件，不需要再次解压。
+需要 VS Code 1.96 或更新版本。从上面的链接下载 ZIP 并解压，然后安装其中的 `fastlog-workspace-0.2.0.vsix`。VSIX 是扩展安装文件，不需要再次解压。
 
 ### Windows 默认 Profile
 
@@ -20,8 +20,8 @@ FastLog 是一个 VS Code 扩展：把剪贴板中的日志保存为本地 `.log
 也可以在 Windows PowerShell 中安装。下面假设 ZIP 已下载到当前目录，且交付包保持现有的顶层目录结构：
 
 ```powershell
-Expand-Archive -LiteralPath .\FastLog-0.1.9.zip -DestinationPath .
-code --install-extension ".\FastLog-0.1.9\fastlog-workspace-0.1.9.vsix" --force
+Expand-Archive -LiteralPath .\FastLog-0.2.0.zip -DestinationPath .
+code --install-extension ".\FastLog-0.2.0\fastlog-workspace-0.2.0.vsix" --force
 ```
 
 如果终端找不到 `code`，可使用上面的图形界面安装方式。
@@ -33,11 +33,11 @@ code --install-extension ".\FastLog-0.1.9\fastlog-workspace-0.1.9.vsix" --force
 随后使用 **Install from VSIX...**；或者在解压 ZIP 的目录运行：
 
 ```powershell
-code --profile "new (clang)" --install-extension ".\FastLog-0.1.9\fastlog-workspace-0.1.9.vsix" --force
+code --profile "new (clang)" --install-extension ".\FastLog-0.2.0\fastlog-workspace-0.2.0.vsix" --force
 code --profile "new (clang)" --list-extensions --show-versions
 ```
 
-将 `new (clang)` 换成 VS Code 中实际显示的 Profile 名称。名称含空格或括号时保留引号；安装成功后，列表中应包含 `local.fastlog-workspace@0.1.9`。
+将 `new (clang)` 换成 VS Code 中实际显示的 Profile 名称。名称含空格或括号时保留引号；安装成功后，列表中应包含 `local.fastlog-workspace@0.2.0`。
 
 ### WSL 工作区
 
@@ -90,10 +90,15 @@ CLI 需要 Node.js 和已编译的 `dist/logStore.js`。从源码使用时，在
 npm ci
 npm run build
 node cli/fastlog.js find 20261129-013025 --workspace "D:\你的项目"
+node cli/fastlog.js find 20261129-013025-2 --workspace "D:\你的项目"
 node cli/fastlog.js recent 20 --workspace "D:\你的项目"
 ```
 
-将示例工作区替换为实际路径；在 WSL 运行 CLI 时，使用 WSL 可访问的 CLI 和工作区路径。`find` 唯一匹配时输出日志绝对路径；无匹配或多匹配时返回非零状态，多匹配的候选输出到标准错误。`recent` 输出包含 `id`、`summary`、`path` 和 `reference` 的 JSON 数组。
+将示例工作区替换为实际路径。在 WSL 运行 CLI 时，使用 WSL 可访问的 CLI 和工作区路径。
+
+- `find` 按 ID 或日期前缀查询时只检查日志的时间戳。带 `.log` 的查询按完整文件名匹配，普通关键词可以匹配简介。唯一命中时输出绝对路径，未找到或有多个候选时返回非零状态，候选输出到标准错误。
+- 同一秒保存的日志共享时间戳。可用 `20261129-013025-1` 查第一份，`20261129-013025-2` 查第二份。跨目录仍有多个候选时，使用复制的完整引用。
+- `recent` 按时间和同秒序号倒序输出 JSON 数组，包含 `id`、`summary`、`path` 和 `reference`。Agent 可直接读取返回的 `path`。
 
 CLI 的目录设置只读取目标文件夹中的 `.vscode/settings.json`，不会读取用户、Profile 或 `.code-workspace` 中的设置；未配置时使用 `logs/`。已经拿到 `日志：路径` 时，也可以直接读取该文件。
 

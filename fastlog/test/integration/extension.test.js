@@ -33,11 +33,51 @@ async function saveThroughInput(content, cancel = false) {
   return deadline(saving, cancel ? 'cancel input' : 'accept input');
 }
 
+async function runMultiRoot() {
+  const roots = [process.env.FASTLOG_TEST_FIRST_ROOT, process.env.FASTLOG_TEST_SECOND_ROOT];
+  assert.ok(roots.every(Boolean), 'runner must provide both workspace roots');
+  assert.deepEqual(vscode.workspace.workspaceFolders?.map(folder => comparablePath(folder.uri.fsPath)),
+    roots.map(comparablePath));
+
+  const configFor = index => vscode.workspace.getConfiguration('fastlog', vscode.Uri.file(roots[index]));
+  const configuredDirectories = () => roots.map((_, index) => configFor(index).get('logDirectory'));
+  await configFor(0).update('logDirectory', 'first-logs', vscode.ConfigurationTarget.WorkspaceFolder);
+  await configFor(1).update('logDirectory', 'second-logs', vscode.ConfigurationTarget.WorkspaceFolder);
+  assert.deepEqual(configuredDirectories(), ['first-logs', 'second-logs']);
+
+  const editors = await Promise.all(roots.map(async root => {
+    const file = path.join(root, 'fixture.txt');
+    await fs.writeFile(file, 'editor fixture\n');
+    return vscode.workspace.openTextDocument(file);
+  }));
+  async function saveIn(index, directory, content) {
+    await vscode.window.showTextDocument(editors[index], { preview: false });
+    assert.equal(comparablePath(vscode.window.activeTextEditor.document.uri.fsPath),
+      comparablePath(editors[index].uri.fsPath));
+    const log = await vscode.commands.executeCommand('fastlog.save', `root ${index + 1}`, content);
+    assert.ok(log, 'save should produce a log');
+    assert.equal(comparablePath(path.dirname(log.filePath)), comparablePath(path.join(roots[index], directory)));
+    assert.deepEqual(await fs.readFile(log.filePath), Buffer.from(content, 'utf8'));
+  }
+
+  await saveIn(0, 'first-logs', 'first root content\n');
+  await saveIn(1, 'second-logs', 'second root content\n');
+  await vscode.commands.executeCommand('fastlog.resetDirectory');
+  assert.deepEqual(configuredDirectories(), ['first-logs', 'logs']);
+  await saveIn(1, 'logs', 'second root after reset\n');
+  await saveIn(0, 'first-logs', 'first root after second reset\n');
+  console.log('Integration passed: multi-root editor selection, folder settings, reset and file bytes.');
+}
+
 exports.run = async function run() {
   const extension = vscode.extensions.getExtension(`${manifest.publisher}.${manifest.name}`);
   assert.ok(extension, 'extension should be registered');
   const nativeClipboard = process.env.FASTLOG_TEST_ISOLATED_DISPLAY === '1';
   await extension.activate();
+  if (process.env.FASTLOG_TEST_SCENARIO === 'multi') {
+    await runMultiRoot();
+    return;
+  }
   console.log(nativeClipboard
     ? 'Clipboard mode: native clipboard on caller-provided isolated DISPLAY.'
     : 'Clipboard mode: disabled; testing parameterized public commands.');
@@ -89,7 +129,7 @@ exports.run = async function run() {
   assert.equal(comparablePath(path.dirname(customLog.filePath)), comparablePath(path.join(workspace, 'device-logs', 'ble')));
   assert.deepEqual(await fs.readFile(customLog.filePath), Buffer.from(customContent));
   await config.update('logDirectory', undefined, vscode.ConfigurationTarget.Workspace);
-  assert.equal(config.get('logDirectory'), 'logs');
+  assert.equal(vscode.workspace.getConfiguration('fastlog', uri).get('logDirectory'), 'logs');
 
   console.log(nativeClipboard
     ? 'Integration passed: save input, cancellation, bytes, copies, open and custom directory.'

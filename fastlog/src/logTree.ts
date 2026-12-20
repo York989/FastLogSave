@@ -48,14 +48,14 @@ export class LogTreeProvider implements vscode.TreeDataProvider<LogTreeItem> {
 
       if (directory) {
         const generation = this.generation;
-        const relativePattern = new vscode.RelativePattern(vscode.Uri.file(directory), '**/*.log');
-        this.watcher = vscode.workspace.createFileSystemWatcher(relativePattern);
+        const relativePattern = new vscode.RelativePattern(vscode.Uri.file(directory), '**/*.[lL][oO][gG]');
+        // 列表只展示文件名和路径。串口持续追加正文时无需反复扫描目录。
+        this.watcher = vscode.workspace.createFileSystemWatcher(relativePattern, false, true, false);
         const onChange = () => {
           if (!this.disposed && generation === this.generation) {
             this.scheduleRefresh();
           }
         };
-        this.watcher.onDidChange(onChange);
         this.watcher.onDidCreate(onChange);
         this.watcher.onDidDelete(onChange);
       }

@@ -37,10 +37,9 @@ function createHarness(context) {
     RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },
     window: { setStatusBarMessage: message => messages.push(message) },
     workspace: {
-      createFileSystemWatcher(pattern) {
+      createFileSystemWatcher(pattern, ignoreCreate, ignoreChange, ignoreDelete) {
         const watcher = {
-          pattern,
-          onDidChange(callback) { this.change = callback; },
+          pattern, ignoreCreate, ignoreChange, ignoreDelete,
           onDidCreate(callback) { this.create = callback; },
           onDidDelete(callback) { this.delete = callback; },
           dispose() { this.disposed = true; }
@@ -96,7 +95,9 @@ test('refresh and watcher events retain displayed logs and serialize rescans', a
   const refresh = provider.refresh();
   await Promise.resolve();
   const repeated = provider.refresh();
-  watchers[0].change();
+  assert.equal(watchers[0].ignoreCreate, false);
+  assert.equal(watchers[0].ignoreChange, true, 'appending to a log must not trigger a rescan');
+  assert.equal(watchers[0].ignoreDelete, false);
   watchers[0].create();
   watchers[0].delete();
   assert.equal(harness.timers.size, 1);
@@ -141,7 +142,7 @@ test('switching directories rejects stale results, including when switching back
   scans[2].resolve([log('fresh A')]);
   await Promise.all([first, third]);
   assert.equal(provider.getChildren()[0].label, 'fresh A');
-  watchers[0].change();
+  watchers[0].create();
   assert.equal(harness.timers.size, 0);
   provider.dispose();
 });
@@ -190,7 +191,7 @@ test('disposed providers ignore pending results, errors, events and refreshes', 
   provider.dispose();
   scans[0].reject(new Error('late error'));
   await first;
-  watchers[0].change();
+  watchers[0].delete();
   await provider.refresh();
   assert.equal(provider._onDidChangeTreeData.count, events);
   assert.deepEqual(provider.getChildren(), []);

@@ -18,7 +18,7 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 
 时间戳采用本地时间，精确到秒。相同秒内再次保存会追加 `-2`、`-3` 等序号，不覆盖已有文件。日志内容按原样写入，不添加标题或元数据。
 
-左侧“快速日志”按时间倒序展示日志。单击打开文件；行内按钮复制 `日志：logs/文件名.log` 或绝对路径；右键可复制纯日志 ID。
+左侧“快速日志”按时间倒序展示日志，同一秒内序号大的排在前面。单击打开文件，行内按钮复制 `日志：logs/文件名.log` 或绝对路径，右键可复制时间戳 ID。持续向已有日志追加内容时，侧栏不会重复扫描目录。
 
 ## 选择保存目录
 
@@ -40,7 +40,7 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 
 ## 安装
 
-要求 VS Code 1.96 或更新版本。安装包：`fastlog-workspace-0.1.9.vsix`。
+要求 VS Code 1.96 或更新版本。安装包：`fastlog-workspace-0.2.0.vsix`。
 
 先解压交付压缩包。解压后**不要再次解压 VSIX**，直接在下面的终端执行命令。
 
@@ -49,8 +49,8 @@ FastLog 是一个本地 VS Code 插件。它把剪贴板里的日志原样保存
 在 PowerShell 中进入交付包目录：
 
 ```powershell
-cd "D:\FastLog-0.1.9"
-code --install-extension ".\fastlog-workspace-0.1.9.vsix" --force
+cd "D:\FastLog-0.2.0"
+code --install-extension ".\fastlog-workspace-0.2.0.vsix" --force
 ```
 
 也可以使用界面安装：扩展面板 → 右上角 `...` → `Install from VSIX...` → 选择交付包里的 `.vsix`。
@@ -61,13 +61,13 @@ code --install-extension ".\fastlog-workspace-0.1.9.vsix" --force
 
 ```powershell
 # 将 new 替换为实际 Profile 名称
-code --profile "new" --install-extension ".\fastlog-workspace-0.1.9.vsix" --force
+code --profile "new" --install-extension ".\fastlog-workspace-0.2.0.vsix" --force
 ```
 
 Profile 名称含空格或括号时必须加引号：
 
 ```powershell
-code --profile "new (clang)" --install-extension ".\fastlog-workspace-0.1.9.vsix" --force
+code --profile "new (clang)" --install-extension ".\fastlog-workspace-0.2.0.vsix" --force
 ```
 
 验证当前 Profile 的安装结果：
@@ -79,7 +79,7 @@ code --profile "new" --list-extensions --show-versions
 输出中应包含：
 
 ```text
-local.fastlog-workspace@0.1.9
+local.fastlog-workspace@0.2.0
 ```
 
 ### WSL
@@ -91,7 +91,7 @@ local.fastlog-workspace@0.1.9
 ```bash
 # 假设 VSIX 已复制到 WSL 中的 ~/fastlog/ 目录
 cd ~/fastlog
-code --install-extension "./fastlog-workspace-0.1.9.vsix" --force
+code --install-extension "./fastlog-workspace-0.2.0.vsix" --force
 ```
 
 安装后应在 WSL 窗口检查扩展的运行位置。日志写入**当前 VS Code 窗口所打开的工作区**；绝对目录应使用扩展宿主所在系统的路径。
@@ -114,18 +114,20 @@ code --install-extension "./fastlog-workspace-0.1.9.vsix" --force
 
 ```powershell
 node cli/fastlog.js find 20261129-013025 --workspace "D:\你的项目"
+node cli/fastlog.js find 20261129-013025-2 --workspace "D:\你的项目"
 node cli/fastlog.js recent 20 --workspace "D:\你的项目"
 ```
 
-- `find` 唯一匹配时只输出日志绝对路径；无匹配或多个匹配时返回失败并显示原因/候选。
-- `recent` 输出 JSON 数组，包含 `id`、`summary`、`path`、`reference`。
+- `find` 按 ID 或日期前缀查询时只检查时间戳，避免命中简介里提到的其他 ID。带 `.log` 的查询按完整文件名匹配，普通关键词可以匹配简介。
+- 同一秒保存的日志共享时间戳。查询时追加 `-1` 可指定第一份，即使文件名里省略了这个序号。追加 `-2` 可指定第二份。唯一命中时只输出绝对路径，未找到或有多个候选时返回失败并显示原因或候选。
+- `recent` 按时间和同秒序号倒序输出 JSON 数组，包含 `id`、`summary`、`path`、`reference`。建议 Agent 直接读取 `path`。
 - 查询会读取该工作区 `.vscode/settings.json` 中的 `fastlog.logDirectory`。
 
 Agent 使用说明见插件安装目录的 `skills/fastlog/SKILL.md`，或交付包的 `source/skills/fastlog/SKILL.md`。如果单独复制 Skill，还需让其中的 CLI 路径指向插件安装目录或已构建的源码目录。
 
 ## 交付包内容
 
-- `fastlog-workspace-0.1.9.vsix`：可直接安装的插件。
+- `fastlog-workspace-0.2.0.vsix`：可直接安装的插件。
 - `README.md`：本说明。
 - `LICENSE`：MIT 许可。
 - `CHANGELOG.md`：版本变化。
@@ -175,4 +177,4 @@ npm test
 npm run test:integration
 ```
 
-默认集成测试在临时工作区启动真实 VS Code Extension Host，验证带参保存、文件内容、打开日志及自定义目录，不读写个人剪贴板。要验证状态栏点击、真实剪贴板、回车保存与 Esc 取消，请参阅源码中的 `test/integration/README.md`，在独立 Xvfb 显示环境中测试最终 VSIX。
+默认集成测试在临时工作区启动真实 VS Code Extension Host，验证带参保存、文件内容、打开日志、自定义目录和多根工作区切换，不读写个人剪贴板。要验证状态栏点击、真实剪贴板、回车保存与 Esc 取消，请参阅源码中的 `test/integration/README.md`，在独立 Xvfb 显示环境中测试最终 VSIX。

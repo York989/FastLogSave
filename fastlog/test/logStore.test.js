@@ -184,6 +184,45 @@ test('listLogs returns no logs when the directory does not exist', async () => {
   assert.deepEqual(await listLogs(path.join(workspace, 'missing')), []);
 });
 
+test('listLogs orders timestamps and numeric same-second serials newest first', async () => {
+  const workspace = await createTempWorkspace();
+  const names = [
+    '20261129-230404-99-older.log',
+    '20261129-230405-first.log',
+    '20261129-230405-2-second.log',
+    '20261129-230405-3-third.log',
+    '20261129-230405-10-tenth.log',
+    '20261129-230406-1-404-error.log',
+    'manual.log'
+  ];
+  await Promise.all(names.map(name => fs.writeFile(path.join(workspace, name), 'log')));
+  const logs = await listLogs(workspace);
+  assert.deepEqual(logs.map(log => log.fileName), [names[5], names[4], names[3], names[2], names[1], names[0], names[6]]);
+  assert.equal(logs[0].summary, '404-error');
+});
+
+test('same-second lookup treats implicit and explicit first serials consistently', async () => {
+  const workspace = await createTempWorkspace();
+  await fs.writeFile(path.join(workspace, '20261129-230405-1-404-error.LOG'), 'first');
+  const second = await saveLog(workspace, 'next', 'second', fixedDate());
+  assert.equal(second.fileName, '20261129-230405-2-next.log');
+  const logs = await listLogs(workspace);
+  assert.deepEqual(findLog(logs, '20261129-230405-1').map(log => log.summary), ['404-error']);
+  assert.deepEqual(findLog(logs, '20261129-230405-2'), [second]);
+});
+
+test('ID, file name and path queries do not match unrelated summaries or partial paths', async () => {
+  const workspace = await createTempWorkspace();
+  const saved = await saveLog(path.join(workspace, 'otherlogs'), 'replay-20261127-080000', 'data', fixedDate());
+  const logs = await listLogs(workspace);
+  for (const query of ['20261127', '20261127-080000', 'replay-20261127-080000.log', '日志：logs/' + saved.fileName]) {
+    assert.deepEqual(findLog(logs, query), [], query);
+  }
+  for (const query of ['20261129-230405-1', '20261129-2304', 'REPLAY', saved.fileName, '日志：otherlogs/' + saved.fileName]) {
+    assert.deepEqual(findLog(logs, query), [saved], query);
+  }
+});
+
 test('indexing skips tooling directories unless one is explicitly selected as the root', async () => {
   const workspace = await createTempWorkspace();
   for (const name of ['.git', 'node_modules', '.vscode-test', 'service']) {
@@ -280,8 +319,8 @@ test('findLog returns every log saved in the same second', async () => {
   const logs = await listLogs(logDirectory);
 
   assert.deepEqual(findLog(logs, '20261129-230405').map(log => log.fileName), [
-    '20261129-230405-first.log',
-    '20261129-230405-2-second.log'
+    '20261129-230405-2-second.log',
+    '20261129-230405-first.log'
   ]);
 });
 
